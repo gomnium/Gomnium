@@ -41,10 +41,8 @@ responsibility. Providers and adapters document their own options and guarantees
 
 ## Quick start
 
-Use Go 1.27.0 or later, as declared by `go.mod`. The module identity remains
-`github.com/gomnium/gomnium`; hosting this checkout on GitLab does not rename its
-imports or create a public GitHub mirror. Work from the checked-out source until
-the release/distribution arrangement is established.
+Use Go 1.27.0 or later as declared by `go.mod`. The module import path is
+`github.com/gomnium/gomnium`.
 
 Run the existing examples:
 
@@ -100,7 +98,7 @@ and known constraints. Provider-specific guidance belongs in the provider's
 README. Longer modules have a detailed-reference section in the same file.
 Use normal relative links and heading anchors; edit the Markdown directly.
 
-The [documentation site](https://gomnium.github.io/Docs/gomnium/) includes getting-started guides and module references. Its build, theme, and local preview instructions live in [gomnium/Docs](https://github.com/gomnium/Docs).
+The [public guides](docs/public/index.md) and module READMEs feed the [Framework documentation](https://www.gomnium.dev/gomnium/). The [engineering notes](docs/internal/README.md) index architecture records, reviews and contributor procedures. The [shared publisher](https://github.com/gomnium/docs) owns the site build and preview instructions.
 
 ## Development and verification
 
@@ -124,7 +122,7 @@ make locale-client-test
 The Locale client checks require the existing Node >=24 prerequisite. Go owns
 coverage analysis and verification regression tests; Python is not required. See the
 [tooling overview](internal/tooling/README.md),
-[verification guide](internal/tooling/docs/developer/validation.md) and [AGENTS.md](AGENTS.md).
+[verification guide](docs/internal/validation.md) and [AGENTS.md](AGENTS.md).
 Agents do not commit, push, deploy or change runtime permissions.
 
 ## Historical reference and license
@@ -138,4 +136,4 @@ Gomnium's original code is licensed under the [MIT License](LICENSE),
 Copyright (c) 2026 Patrick Ascher. Dependencies retain their own licenses and
 applicable notice/redistribution requirements.
 
-GitHub Actions runs framework verification, unit coverage and license checks. The [shared documentation repository](https://github.com/gomnium/Docs) builds and publishes the guides from this repository and the module READMEs beside the Go source.
+GitHub Actions runs framework verification, unit coverage and license checks.

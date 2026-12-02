@@ -862,15 +862,13 @@ Supply exact externally visible HTTPS origin/callback configuration behind trust
 
 Provisioning approvals and uniqueness belong inside database transactions. Native slog is optional operational logging, not a durable transactional audit record; use an application outbox for that requirement. No mandatory logger/global default is installed.
 
-No live Google, Entra, AD FS, GitHub Enterprise or corporate AD credentials are exercised by normal tests. LDAP tests combine fake operations with real local TLS/StartTLS; OIDC tests verify real signatures from local test keys. The optional PostgreSQL persistence suite uses real isolated containers under the integration build tag; restricted agents compile it but must leave execution to trusted dev/CI. Live-provider interoperability testing remains required. There is no Docker permission workaround.
+No live Google, Entra, AD FS, GitHub Enterprise or corporate AD credentials are exercised by normal tests. LDAP tests combine fake operations with real local TLS/StartTLS; OIDC tests verify real signatures from local test keys. The optional PostgreSQL persistence suite uses isolated containers under the integration build tag. Verify interoperability with the live provider used by your deployment.
 
 Deferred features: MFA/passkeys, SAML/Kerberos, SCIM/directory/Graph sync, nested directory groups, managed secrets, password recovery emails, frontend screens, automatic global logout/password-change policy, JWT/API-token issuance and authorization-server functionality. External groups never become application permissions automatically.
 
 ### Authoritative review references
 
 [OWASP Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html), [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [OWASP OAuth2](https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html), [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700), [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html), [go-oidc](https://github.com/coreos/go-oidc), [oauth2](https://pkg.go.dev/golang.org/x/oauth2), [go-ldap](https://github.com/go-ldap/ldap), [argon2id](https://github.com/alexedwards/argon2id), [SCS](https://github.com/alexedwards/scs).
-
-Dependency versions/licenses and vulnerability-scan results are recorded in the delivery report under ignored `internal/reports/`. The repository license allowlist is unchanged. The Go license gate covers reachable Go graphs (including integration-tagged tests), not all operating systems, assembly/C, documentation dependencies or arbitrary future build tags.
 
 ### Store guarantees and caching boundaries
 

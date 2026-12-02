@@ -704,12 +704,10 @@ need owner review before deployment.
 
 ### Verification boundaries
 
-Restricted agents run offline generation/integrity checks, unit/scoped/full
-verification, race tests and unit coverage. The integration sources can be
-compile-checked with `go test -tags=integration ./auth/... -run '^$'`; this does
+The integration sources can be compile-checked with `go test -tags=integration ./auth/... -run '^$'`; this does
 not execute or verify PostgreSQL behavior.
 
-Trusted `dev` or CI must execute:
+To exercise the PostgreSQL contract against a running container, use:
 
 ```sh
 go test -race -tags=integration ./auth/... -count=1 -timeout=15m
@@ -719,5 +717,3 @@ make coverage MODULE=auth INTEGRATION=1
 The container suite covers migrations/schema comparison, foreign keys, unique
 associations, hierarchy races, cross-instance grants/revocation, rollback,
 store/pool reconstruction, stale/disabled actors and an existing browser session.
-Do not grant restricted `agent` Docker/sudo access. Unit coverage is never
-reported as successful PostgreSQL verification.

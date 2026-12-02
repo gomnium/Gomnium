@@ -230,8 +230,7 @@ graphs and their transactions remain independent even when sharing a pool.
 
 `make verify MODULE=orm`, `make coverage MODULE=orm`, `make orm-check`, then full
 `make verify`. `orm/ormtest` supplies a reusable CRUD contract. Unit tests run with
-no database or Docker. The tagged PostgreSQL suite uses Testcontainers and must
-run in trusted dev/CI; the restricted agent never runs Docker. Generated example
+no database or Docker. The tagged PostgreSQL suite uses Testcontainers and requires Docker. Generated example
 graphs and contract helpers execute in tests but are excluded from production
 instrumentation under the existing private-fixture/helper policy. The raw profiles retain generated production code. The handwritten coverage
 threshold excludes only files with Go's standard leading generated marker;
