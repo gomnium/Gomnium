@@ -340,6 +340,4 @@ and then report ErrCorrupt, without counting it as a live successful deletion.
 
 The shared provider contract is exercised against real isolated Valkey containers.
 Additional tests cover TLS/authentication, codecs, TTL, transport failures, key
-isolation and cleanup after constructor failures. Tests fail when the container
-runtime is unavailable. Developer commands and coverage instructions live outside
-the public site in `internal/tooling/docs/developer/validation.md`.
+isolation and cleanup after constructor failures. Running the integration suite requires a working container runtime.
