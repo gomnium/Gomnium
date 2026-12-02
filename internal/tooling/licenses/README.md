@@ -17,7 +17,7 @@ keep source access available by reasonable timely means. These source URLs and
 license files support that process; they do not replace a release-specific source
 access notice or the complete notices for other included dependencies.
 
-See ../docs/developer/licensing.md for policy, scanner evidence and release duties.
+See [the licensing guide](../../../docs/internal/licensing.md) for policy, scanner evidence and release duties.
 
 - go-mail github.com/wneessen/go-mail v0.8.1: MIT; retained unchanged notice
   in go-mail-v0.8.1/LICENSE. The SMTP subpackage retains upstream BSD source
