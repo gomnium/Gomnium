@@ -1609,7 +1609,7 @@ frontend-framework requirements were copied. The Skeleton Application is deferre
 
 ## Operational dashboard
 
-The [Operations plugin](https://gitlab.infra.lab.willdoitlater.com/gomnium/plugins/operations) provides the dashboard, scheduler details, and permission-guarded HTTP routes using the server’s database, cache and scheduler providers.
+The [Monitor plugin](https://github.com/gomnium/plugin-monitor) provides the dashboard, scheduler details, and permission-guarded HTTP routes using the server’s database, cache and scheduler providers.
 
 The memory cache can measure string and byte-slice payloads. Unsupported values
 or providers return a null size. Payload size excludes keys and allocator
