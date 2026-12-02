@@ -149,18 +149,6 @@ The runnable PostgreSQL example now explicitly selects this store, and session
 integration tests exercise it with the unchanged SCS adapter. The compatibility,
 constraint and baseline tests live alongside this implementation.
 
-Trusted dev/CI release verification (including the final cleanup layout):
-
-```sh
-go test -race -tags=integration ./auth/store/... -count=1 -timeout=15m
-make integration MODULE=auth
-make integration MODULE=database
-make integration MODULE=orm
-make coverage MODULE=auth INTEGRATION=1
-```
-
-The restricted agent only compiles tagged tests. Trusted dev verified the store
-before retirement; rerun the final fixture/tooling layout in trusted dev/CI.
 Atlas history remains immutable. The separate [RBAC store](../../rbac/store/orm/README.md)
 references this module's stable account UUID and shares receipt validation without
 duplicating the User model. Its policy checks/mutations use their own single Ent
