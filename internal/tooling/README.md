@@ -12,7 +12,6 @@ runtime dependencies. Python is not required.
 | `localesync/` | Implements the supported locale synchronization/publication commands. |
 | `localeclient/` | Generates contract fixtures for the separate Locale JavaScript client tests. |
 | `licenses/` | Retains upstream notices and distribution guidance. |
-| `docs/developer/` | Contributor guidance, architecture decisions and historical source-review evidence. No site generator or documentation server. |
 
 Use the root Makefile: `make verify`, `make test-tools`,
 `make ent-check orm-check atlas-check`, and `make coverage`.
@@ -22,4 +21,4 @@ Real service integration remains `make coverage INTEGRATION=1` on an authorized
 machine/CI with Docker. Coverage policy compiles to a temporary binary for each
 invocation; installed binaries and reports remain ignored.
 
-See [validation](docs/developer/validation.md) for prerequisites and exact policy.
+See [validation](../../docs/internal/validation.md) for prerequisites and exact policy.
