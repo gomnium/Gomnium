@@ -1,0 +1,33 @@
+{% extends "landing.html" %}
+{% set landing = config.extra.landing %}
+{% block container %}
+  <section class="landing" id="__skip" tabindex="-1" aria-labelledby="hero-title">
+    <div class="landing-inner">
+      <p class="eyebrow">{{ landing.eyebrow }}</p>
+      <h1 id="hero-title">{% for line in landing.headline %}<span>{{ line }}</span>{% endfor %}</h1>
+      <p class="description">{{ config.site_description }}</p>
+      <div class="landing-copy">
+        {% for message in landing.messages %}<span class="landing-measure" aria-hidden="true">{{ message }}</span>{% endfor %}
+        <span class="landing-first">{{ landing.messages | first }}</span>
+      </div>
+      <div class="actions">
+        <a href="{{ landing.guide | url }}">{{ landing.guide_label }} →</a>
+        <a href="{{ 'modules/' | url }}">Read the docs</a>
+      </div>
+      <a class="license" href="{{ config.repo_url }}/-/blob/main/LICENSE">Open source · MIT license</a>
+    </div>
+    {% if config.extra.build %}
+      <details class="landing-version">
+        <summary><span>Latest version</span> <strong>{{ config.extra.build.version }}</strong> <code>{{ config.extra.build.short_sha }}</code></summary>
+        <a href="{{ config.repo_url }}/-/commit/{{ config.extra.build.sha }}">View commit ↗</a>
+      </details>
+    {% endif %}
+  </section>
+  <section class="landing-docs" aria-labelledby="docs-title">
+    <h2 id="docs-title">Documentation</h2>
+    <ul>{% for topic in landing.topics %}
+      <li><a href="{{ topic.url | url }}">{{ topic.title }} →</a><p>{{ topic.description }}</p></li>
+    {% endfor %}</ul>
+  </section>
+{% include "partials/roadmap.html" %}
+{% endblock %}

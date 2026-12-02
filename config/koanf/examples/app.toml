@@ -1,0 +1,7 @@
+name = "demo"
+tags = ["local"]
+
+[service]
+port = 8080
+enabled = false
+timeout = "3s"

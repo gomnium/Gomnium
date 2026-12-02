@@ -1,0 +1,1 @@
+Dear {{.Name}}, invoice {{.Number}} is attached.

@@ -1,0 +1,38 @@
+app:
+  name: Example
+  environment: development
+server:
+  host: 127.0.0.1
+  port: 8080
+  init_timeout: 30s
+  shutdown_timeout: 20s
+  banner:
+    enabled: true
+    style: auto
+    color: auto
+    show_components: true
+http:
+  read_header_timeout: 5s
+  read_timeout: 30s
+  write_timeout: 30s
+  idle_timeout: 60s
+  public_config_path: /frontend.json
+  health:
+    enabled: true
+    live_path: /health/live
+    ready_path: /health/ready
+    timeout: 2s
+cache:
+  default: main
+  providers:
+    main:
+      provider: memory
+      options:
+        gc_interval: 5m
+scheduler:
+  enabled: false
+mailer:
+  enabled: false
+logging:
+  level: info
+  format: text

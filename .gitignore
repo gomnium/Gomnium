@@ -1,0 +1,46 @@
+# Historical Gofer source is kept upstream, not in this checkout.
+/legacy/
+
+.cache/
+.venv/
+.venv-*/
+.venv-docs/
+venv/
+env/
+/docs/site/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# Local Go build caches and temporary coverage/test output.
+.gocache/
+go-build/
+coverage.out
+coverage*.out
+*.coverprofile
+*.test
+/site/
+
+# Reviewed development material remains outside the public build.
+.idea/
+/docs/.cache/
+
+# Pinned local verification tools, install staging and generated reports.
+/internal/tools/bin/
+/internal/tools/.install.*/
+/internal/reports/
+node_modules/
+
+# Local source archives
+/gomnium-*.zip
+
+# Local credentials
+.env
+.env.*
+
+# Temporary ORM generation/test workspaces (never source).
+.gentest-*/
+.orm-stage-*/

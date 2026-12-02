@@ -1,0 +1,306 @@
+{
+  "rowKey": true,
+  "version": "1",
+  "schemaVersion": "0910ff7e934d18725bdaaa1968f0d9bcbfa974ab6ac12a4dedc351e1ae7a1952",
+  "grid": {
+    "id": "employees",
+    "title": "Employees",
+    "titleKey": "models.employee.title",
+    "subtitle": "Team directory",
+    "subtitleKey": "grids.employees.subtitle",
+    "description": "Find employees by name, status and department.",
+    "descriptionKey": "grids.employees.description",
+    "showTitle": true,
+    "showDescription": true,
+    "rowSelection": false,
+    "rowActions": true,
+    "pagination": true,
+    "filtering": true,
+    "advancedFilter": true,
+    "quickSearch": true,
+    "pageSize": 25,
+    "allowedPageSizes": [
+      10,
+      25,
+      50,
+      100
+    ],
+    "maxPageSize": 100,
+    "count": true
+  },
+  "fields": [
+    {
+      "jsonType": "string",
+      "id": "first_name",
+      "type": "string",
+      "label": "First name",
+      "labelKey": "models.employee.fields.first_name.label",
+      "nullable": false,
+      "required": true,
+      "minLength": 1,
+      "maxLength": 80,
+      "sortable": true,
+      "sortDirections": [
+        "asc",
+        "desc"
+      ],
+      "defaultSort": {
+        "direction": "asc",
+        "priority": 1
+      },
+      "filterable": true,
+      "filterOperators": [
+        "eq",
+        "ne",
+        "contains",
+        "containsFold",
+        "startsWith",
+        "endsWith",
+        "in"
+      ],
+      "searchable": true,
+      "visible": true,
+      "views": {
+        "table": true,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "export": false
+      },
+      "position": 2,
+      "width": "180px"
+    },
+    {
+      "jsonType": "string",
+      "id": "status",
+      "type": "enum",
+      "label": "Status",
+      "labelKey": "models.employee.fields.status.label",
+      "nullable": false,
+      "default": "active",
+      "values": [
+        "active",
+        "archived"
+      ],
+      "sortable": true,
+      "sortDirections": [
+        "asc",
+        "desc"
+      ],
+      "filterable": true,
+      "filterOperators": [
+        "eq",
+        "ne",
+        "in"
+      ],
+      "visible": true,
+      "views": {
+        "table": true,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "export": false
+      },
+      "position": 3
+    },
+    {
+      "jsonType": "boolean",
+      "id": "active",
+      "type": "boolean",
+      "label": "Active",
+      "labelKey": "models.employee.fields.active.label",
+      "nullable": false,
+      "default": true,
+      "sortable": true,
+      "sortDirections": [
+        "asc",
+        "desc"
+      ],
+      "filterable": true,
+      "filterOperators": [
+        "eq"
+      ],
+      "visible": true,
+      "views": {
+        "table": true,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "export": false
+      },
+      "position": 5
+    },
+    {
+      "jsonType": "string",
+      "id": "birth_date",
+      "type": "datetime",
+      "label": "Birth date",
+      "labelKey": "models.employee.fields.birth_date.label",
+      "nullable": true,
+      "sortable": true,
+      "sortDirections": [
+        "asc",
+        "desc"
+      ],
+      "filterable": true,
+      "filterOperators": [
+        "eq",
+        "ne",
+        "before",
+        "after",
+        "between",
+        "in",
+        "isNull",
+        "isNotNull"
+      ],
+      "visible": true,
+      "views": {
+        "table": true,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "export": false
+      },
+      "position": 6
+    },
+    {
+      "jsonType": "number",
+      "id": "department_id",
+      "type": "integer",
+      "label": "Department id",
+      "labelKey": "models.employee.fields.department_id.label",
+      "nullable": true,
+      "sortable": true,
+      "sortDirections": [
+        "asc",
+        "desc"
+      ],
+      "filterable": true,
+      "filterOperators": [
+        "eq",
+        "ne",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
+        "between",
+        "in",
+        "isNull",
+        "isNotNull"
+      ],
+      "visible": true,
+      "views": {
+        "table": true,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "export": false
+      },
+      "position": 7
+    },
+    {
+      "id": "department",
+      "type": "relation",
+      "label": "Department",
+      "labelKey": "models.employee.fields.department.label",
+      "nullable": true,
+      "readOnly": true,
+      "sortable": false,
+      "filterable": false,
+      "visible": false,
+      "views": {
+        "table": false,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "export": false
+      },
+      "position": 8,
+      "relation": {
+        "kind": "belongsTo",
+        "target": "department",
+        "valueType": "integer",
+        "multiple": false
+      }
+    },
+    {
+      "id": "profile",
+      "type": "relation",
+      "label": "Profile",
+      "labelKey": "models.employee.fields.profile.label",
+      "nullable": true,
+      "readOnly": true,
+      "sortable": false,
+      "filterable": false,
+      "visible": false,
+      "views": {
+        "table": false,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "export": false
+      },
+      "position": 9,
+      "relation": {
+        "kind": "hasOne",
+        "target": "profile",
+        "valueType": "integer",
+        "multiple": false
+      }
+    },
+    {
+      "id": "skills",
+      "type": "relation",
+      "label": "Skills",
+      "labelKey": "models.employee.fields.skills.label",
+      "nullable": false,
+      "readOnly": true,
+      "sortable": false,
+      "filterable": false,
+      "visible": false,
+      "views": {
+        "table": false,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "export": false
+      },
+      "position": 10,
+      "relation": {
+        "kind": "manyToMany",
+        "target": "skill",
+        "valueType": "integer",
+        "multiple": true
+      }
+    }
+  ],
+  "columns": [
+    "first_name",
+    "status",
+    "active",
+    "birth_date",
+    "department_id"
+  ],
+  "defaultSort": [
+    {
+      "field": "first_name",
+      "direction": "asc"
+    }
+  ],
+  "actions": [
+    {
+      "id": "edit",
+      "labelKey": "controllers.employees.actions.edit",
+      "placement": "row",
+      "route": "employees.edit",
+      "enabled": true
+    },
+    {
+      "id": "delete",
+      "labelKey": "controllers.employees.actions.delete",
+      "placement": "row",
+      "route": "employees.delete",
+      "enabled": false
+    }
+  ]
+}

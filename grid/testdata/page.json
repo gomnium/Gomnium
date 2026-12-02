@@ -1,0 +1,67 @@
+{
+  "columns": [
+    "first_name",
+    "status",
+    "active",
+    "birth_date",
+    "department_id"
+  ],
+  "version": "1",
+  "gridId": "employees",
+  "schemaVersion": "0910ff7e934d18725bdaaa1968f0d9bcbfa974ab6ac12a4dedc351e1ae7a1952",
+  "rows": [
+    {
+      "key": "a0000000-0000-4000-8000-000000000042",
+      "values": {
+        "active": true,
+        "birth_date": "1990-01-02T00:00:00Z",
+        "department_id": 7,
+        "first_name": "Anna",
+        "status": "archived"
+      },
+      "actions": {
+        "delete": {
+          "enabled": false
+        },
+        "edit": {
+          "enabled": false,
+          "reasonKey": "employees.archived"
+        }
+      }
+    }
+  ],
+  "pagination": {
+    "page": 2,
+    "pageSize": 25,
+    "totalRows": 237,
+    "totalPages": 10,
+    "hasNext": true,
+    "hasPrevious": true
+  },
+  "applied": {
+    "page": 2,
+    "pageSize": 25,
+    "sort": [
+      {
+        "field": "first_name",
+        "direction": "asc"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "edit",
+      "labelKey": "controllers.employees.actions.edit",
+      "placement": "row",
+      "route": "employees.edit",
+      "enabled": true
+    },
+    {
+      "id": "delete",
+      "labelKey": "controllers.employees.actions.delete",
+      "placement": "row",
+      "route": "employees.delete",
+      "enabled": false
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+-- Create "gomnium_auth_users" table
+CREATE TABLE "public"."gomnium_auth_users" ("id" uuid NOT NULL, "status" text NOT NULL DEFAULT 'enabled', "display_name" text NOT NULL DEFAULT '', "contact_email" text NOT NULL DEFAULT '', "session_version" bigint NOT NULL DEFAULT 1, "created_at" timestamptz NOT NULL DEFAULT (clock_timestamp()), "updated_at" timestamptz NOT NULL DEFAULT (clock_timestamp()), "disabled_at" timestamptz NULL, PRIMARY KEY ("id"), CONSTRAINT "gomnium_auth_users_contact_email_check" CHECK (octet_length(contact_email) <= 254), CONSTRAINT "gomnium_auth_users_display_name_check" CHECK (octet_length(display_name) <= 2048), CONSTRAINT "gomnium_auth_users_session_version_check" CHECK (session_version > 0), CONSTRAINT "gomnium_auth_users_status_check" CHECK (status IN ('enabled','disabled')));
+-- Create "gomnium_auth_identities" table
+CREATE TABLE "public"."gomnium_auth_identities" ("id" uuid NOT NULL, "provider" text NOT NULL COLLATE "C", "issuer" text NOT NULL COLLATE "C", "subject" text NOT NULL COLLATE "C", "active" boolean NOT NULL DEFAULT true, "revision" bigint NOT NULL DEFAULT 1, "provider_email" text NOT NULL DEFAULT '', "provider_email_verified" boolean NOT NULL DEFAULT false, "display_name" text NOT NULL DEFAULT '', "linked_at" timestamptz NOT NULL DEFAULT (clock_timestamp()), "last_authenticated_at" timestamptz NULL, "user_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "gomnium_auth_identities_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."gomnium_auth_users" ("id") ON DELETE RESTRICT, CONSTRAINT "gomnium_auth_identities_check" CHECK (provider <> 'local' OR (issuer = 'local' AND subject = user_id::text)), CONSTRAINT "gomnium_auth_identities_display_name_check" CHECK (octet_length(display_name) <= 2048), CONSTRAINT "gomnium_auth_identities_issuer_check" CHECK (octet_length(issuer) BETWEEN 1 AND 2048), CONSTRAINT "gomnium_auth_identities_provider_check" CHECK (provider ~ '^[a-z0-9][a-z0-9._-]*$' AND octet_length(provider) <= 64), CONSTRAINT "gomnium_auth_identities_provider_email_check" CHECK (octet_length(provider_email) <= 254), CONSTRAINT "gomnium_auth_identities_provider_email_verified_check" CHECK (NOT provider_email_verified OR provider_email <> ''), CONSTRAINT "gomnium_auth_identities_revision_check" CHECK (revision > 0), CONSTRAINT "gomnium_auth_identities_subject_check" CHECK (octet_length(subject) BETWEEN 1 AND 512));
+-- Create index "gomnium_auth_identities_provider_issuer_subject_key" to table: "gomnium_auth_identities"
+CREATE UNIQUE INDEX "gomnium_auth_identities_provider_issuer_subject_key" ON "public"."gomnium_auth_identities" ("provider", "issuer", "subject");
+-- Create index "gomnium_auth_identities_owner" to table: "gomnium_auth_identities"
+CREATE INDEX "gomnium_auth_identities_owner" ON "public"."gomnium_auth_identities" ("user_id") WHERE active;
+-- Create "gomnium_auth_local_credentials" table
+CREATE TABLE "public"."gomnium_auth_local_credentials" ("user_id" uuid NOT NULL, "login_identifier" text NOT NULL COLLATE "C", "password_hash" text NOT NULL, "revision" uuid NOT NULL, "password_updated_at" timestamptz NOT NULL DEFAULT (clock_timestamp()), "created_at" timestamptz NOT NULL DEFAULT (clock_timestamp()), "updated_at" timestamptz NOT NULL DEFAULT (clock_timestamp()), PRIMARY KEY ("user_id"), CONSTRAINT "gomnium_auth_local_credentials_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."gomnium_auth_users" ("id") ON DELETE RESTRICT, CONSTRAINT "gomnium_auth_local_credentials_login_identifier_check" CHECK (octet_length(login_identifier) BETWEEN 1 AND 512), CONSTRAINT "gomnium_auth_local_credentials_password_hash_check" CHECK (octet_length(password_hash) BETWEEN 1 AND 512));
+-- Create index "gomnium_auth_local_credentials_login_identifier_key" to table: "gomnium_auth_local_credentials"
+CREATE UNIQUE INDEX "gomnium_auth_local_credentials_login_identifier_key" ON "public"."gomnium_auth_local_credentials" ("login_identifier");
+CREATE TABLE public.gomnium_auth_authentications (
+ identity_id UUID NOT NULL REFERENCES public.gomnium_auth_identities(id) ON DELETE RESTRICT,
+ authenticated_at BIGINT NOT NULL,
+ user_id UUID NOT NULL REFERENCES public.gomnium_auth_users(id) ON DELETE RESTRICT,
+ identity_revision BIGINT NOT NULL,
+ session_version BIGINT NOT NULL,
+ expires_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp() + INTERVAL '24 hours',
+ PRIMARY KEY (identity_id,authenticated_at)
+);
+CREATE INDEX gomnium_auth_authentications_expiry ON public.gomnium_auth_authentications(expires_at);
