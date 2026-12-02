@@ -508,9 +508,7 @@ make coverage MODULE=auth INTEGRATION=1
 go test -race -tags=integration ./database/... ./auth/...
 ```
 
-The restricted `agent` account must not execute Docker-backed tests. Integration
-entry points reject that account before Docker access. Never change socket modes
-or group membership. Compilation can be checked without running tests with
+Compilation can be checked without running tests with
 `go test -tags=integration -run '^$' ./database/... ./auth/...` and tagged vet.
 Compilation and mocks are not PostgreSQL validation.
 
