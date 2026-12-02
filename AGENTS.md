@@ -3,9 +3,7 @@
 ## Current documentation decision
 
 Maintain module and provider reference documentation beside the Go source.
-The Zensical site in `docs/` contains the framework landing page and introductory
-guides. Link to the canonical module READMEs for API details. Configure the site
-in `zensical.toml`. Historical website rules below are superseded by this layout.
+Keep guides in `docs/`. The shared gomnium/Docs repository owns Zensical, landing pages, and publishing. This supersedes historical website rules below.
 
 ## 1. Project and authority
 

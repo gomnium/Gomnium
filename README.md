@@ -100,11 +100,7 @@ and known constraints. Provider-specific guidance belongs in the provider's
 README. Longer modules have a detailed-reference section in the same file.
 Use normal relative links and heading anchors; edit the Markdown directly.
 
-The [framework documentation](https://gitlabpages.infra.lab.willdoitlater.com/gomnium/gomnium/)
-includes a getting-started guide and module directory. To preview changes locally,
-install `requirements-docs.txt` into a Python virtual environment and run
-`zensical serve` from the repository root. Edit the hero, artwork paths, and palette
-in `zensical.toml`.
+The [documentation site](https://gomnium.github.io/Docs/gomnium/) includes getting-started guides and module references. Its build, theme, and local preview instructions live in [gomnium/Docs](https://github.com/gomnium/Docs).
 
 ## Development and verification
 

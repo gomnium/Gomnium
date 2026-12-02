@@ -4,10 +4,8 @@
 .cache/
 .venv/
 .venv-*/
-.venv-docs/
 venv/
 env/
-/docs/site/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -22,11 +20,9 @@ coverage.out
 coverage*.out
 *.coverprofile
 *.test
-/site/
 
 # Reviewed development material remains outside the public build.
 .idea/
-/docs/.cache/
 
 # Pinned local verification tools, install staging and generated reports.
 /internal/tools/bin/
