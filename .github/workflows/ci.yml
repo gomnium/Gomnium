@@ -17,6 +17,8 @@ env:
 
 jobs:
   checks:
+    outputs:
+      coverage: ${{ steps.go_coverage.outputs.percentage }}
     name: ${{ matrix.check }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -44,6 +46,7 @@ jobs:
         shell: bash
         run: make coverage 2>&1 | tee internal/reports/ci/coverage.log
       - uses: ./.github/actions/go-coverage
+        id: go_coverage
         if: matrix.check == 'unit-coverage'
         with:
           profile: internal/reports/coverage-unit.out
@@ -54,8 +57,17 @@ jobs:
           make license-check 2>&1 | tee internal/reports/ci/license-check.log
           make license-report 2>&1 | tee internal/reports/ci/license-report.log
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.check != 'unit-coverage'
         with:
           name: framework-${{ matrix.check }}
           path: internal/reports/
           retention-days: 14
+
+  coverage-badge:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'pull_request'
+    needs: checks
+    permissions:
+      contents: write
+    uses: ./.github/workflows/coverage-badge.yml
+    with:
+      percentage: ${{ needs.checks.outputs.coverage }}

@@ -1,5 +1,7 @@
 # Gomnium
 
+[![Go coverage](https://raw.githubusercontent.com/gomnium/Gomnium/coverage-badge/go-coverage.svg)](https://github.com/gomnium/Gomnium/actions/workflows/ci.yml)
+
 Composable Go backend modules with explicit provider contracts, typed options
 and application-owned lifecycles. Gomnium is in active development. Modules can
 be used independently; Server assembles them when an application needs a shared

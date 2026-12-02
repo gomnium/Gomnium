@@ -1,0 +1,51 @@
+name: Publish Go coverage badge
+on:
+  workflow_call:
+    inputs:
+      percentage:
+        description: Total Go statement coverage
+        type: string
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    concurrency: go-coverage-badge
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Update the README badge
+        env:
+          COVERAGE: ${{ inputs.percentage }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          [[ "$COVERAGE" =~ ^([0-9]{1,2}([.][0-9]+)?|100([.]0+)?)%$ ]]
+          current=$(git ls-remote --exit-code origin "refs/heads/$DEFAULT_BRANCH" | cut -f1)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on $DEFAULT_BRANCH. Skipping this badge update."
+            exit 0
+          fi
+
+          existing=$(git ls-remote --heads origin refs/heads/coverage-badge)
+          if [[ -n "$existing" ]]; then
+            git fetch --depth=1 origin refs/heads/coverage-badge
+            git switch -c coverage-badge FETCH_HEAD
+          else
+            git switch --orphan coverage-badge
+          fi
+
+          cat > go-coverage.svg <<SVG
+          <svg xmlns="http://www.w3.org/2000/svg" width="138" height="20" role="img" aria-label="Go coverage: $COVERAGE">
+            <title>Go coverage: $COVERAGE</title>
+            <clipPath id="round"><rect width="138" height="20" rx="3"/></clipPath>
+            <g clip-path="url(#round)"><rect width="84" height="20" fill="#40454d"/><rect x="84" width="54" height="20" fill="#087568"/></g>
+            <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="11" text-anchor="middle">
+              <text x="42" y="14">Go coverage</text><text x="111" y="14">$COVERAGE</text>
+            </g>
+          </svg>
+          SVG
+          git add go-coverage.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update Go coverage to $COVERAGE"
+          git push origin HEAD:refs/heads/coverage-badge
