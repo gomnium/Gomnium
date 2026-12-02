@@ -2,8 +2,7 @@
 
 ## Current documentation decision
 
-Maintain module and provider reference documentation beside the Go source.
-Keep guides in `docs/`. The shared gomnium/Docs repository owns Zensical, landing pages, and publishing. This supersedes historical website rules below.
+Keep module and provider READMEs beside their Go source. The [public guide index](docs/public/index.md) links to the module catalogue, which lists the READMEs published by [gomnium/docs](https://github.com/gomnium/docs). Add a package to that catalogue when its reference belongs on the site. The [engineering index](docs/internal/README.md) links to design records, dated reviews and contributor procedures. Use it when investigating the rationale for a change.
 
 ## 1. Project and authority
 
@@ -14,7 +13,7 @@ The root `LICENSE` is authoritative; see §15 for dependency policy.
 
 **Official Go module:** `github.com/gomnium/gomnium`.
 
-- Use this import path consistently in new Gomnium code, examples, tests and documentation. The GitHub repository does not have to exist yet.
+- Use this import path consistently in new Gomnium code, examples, tests and documentation. The repository is hosted in the Gomnium organization on GitHub.
 - Public APIs are still under development. Improve them deliberately; do not preserve accidental compatibility with unfinished code.
 - The current user-approved design and this file take precedence over older planning documents. Report material conflicts instead of silently following outdated rules.
 - Maintain a small, understandable, idiomatic Go API. Prefer correctness, security, clarity and extensibility to implementation speed.
@@ -716,7 +715,7 @@ code stays instrumented and exercised under the existing header classification.
 Tagged real PostgreSQL migration/persistence/RBAC/concurrency tests are committed
 and compile, but MUST run in trusted dev/CI with combined coverage before acceptance.
 Restricted agents never execute Docker or change permissions. See the private
-`internal/tooling/docs/developer/reviews/locale-v1-2026-10-30.md` for actual evidence.
+`docs/internal/reviews/locale-v1-2026-10-30.md` for actual evidence.
 Controller HTTP v1 is separately authorized below; generated CRUD, Grid/forms/UI
 applications, record-content translation, frontend editor, Skeleton and external adapters remain deferred. Stop for owner source review.
 
@@ -816,8 +815,8 @@ regressions, strict build, 109-page site validation and stopped loopback preview
 pass. Controller tests need no Docker; the composition tests use real Router,
 Auth/SCS/RBAC/Locale services with offline test stores and actual filesystem
 publication. They do not certify PostgreSQL policy/concurrency. Existing trusted
-dev/CI database gates remain unchanged. See the private [Controller handoff](internal/tooling/docs/developer/reviews/controller-v1-2026-10-30.md)
-for the original milestone. The [final hardening handoff](internal/tooling/docs/developer/reviews/controller-hardening-2026-10-30.md)
+dev/CI database gates remain unchanged. See the private [Controller handoff](docs/internal/reviews/controller-v1-2026-10-30.md)
+for the original milestone. The [final hardening handoff](docs/internal/reviews/controller-hardening-2026-10-30.md)
 records the three reviewed corrections, exact changed files, verification and
 remaining limits. Stop for owner source review.
 
@@ -1033,7 +1032,7 @@ Final native-type/Grid validation passed: scoped ORM/Grid/Auth/Controller/Locale
 verification, ORM/Ent/Atlas checks, race suites and full make verify. Handwritten
 unit coverage is ORM 99.53%, ORM Ent 100%, generator 93.86%, Grid 93.91%. Tagged
 integration compilation/vet does not certify database execution; none ran as agent.
-The detailed evidence is in internal/tooling/docs/developer/reviews/orm-native-grid-2026-10-31.md.
+The detailed evidence is in docs/internal/reviews/orm-native-grid-2026-10-31.md.
 
 ### Skeleton integration hardening (2026-11-01)
 
@@ -1160,7 +1159,7 @@ gates passed after the 2026-11-01 hardening. Handwritten unit coverage is core
 97.93%, SMTP 98.06%, queue 98.89%, ORM store 97.86% and migrations 100%.
 Tagged compile/vet does not establish
 PostgreSQL execution; real integration and combined coverage remain trusted
-owner/CI gates. Detailed evidence is in internal/tooling/docs/developer/status.md.
+owner/CI gates. Detailed evidence is in docs/internal/status.md.
 
 ### Server v1 (implemented; owner source review and trusted PostgreSQL gate required)
 
@@ -1266,7 +1265,7 @@ Router ready only while Running, Auth/Locale/Mailer configured, native Scheduler
 status. Hidden failed component rows still suppress a ready footer. No credentials,
 routes, arbitrary diagnostics, fictional version or private Config is emitted.
 The focused Bold-banner handoff is
-`internal/tooling/docs/developer/reviews/server-bold-banner-2026-11-01.md`.
+`docs/internal/reviews/server-bold-banner-2026-11-01.md`.
 
 Custom application branding extends the same BannerConfig: Logo is CustomLogo
 (Text or File, exclusive, plus empty/auto/gradient/plain Color), with optional
@@ -1308,7 +1307,7 @@ promptly; text validation cannot classify secrets deliberately selected as art.
 The custom-branding milestone passed scoped/full verification, uncached races,
 license checks, 96.59% handwritten Server coverage (1160/1201), 35 docs regressions,
 strict build and 146-page validation. Exact evidence and limitations are in
-`internal/tooling/docs/developer/reviews/server-custom-branding-2026-11-01.md`.
+`docs/internal/reviews/server-custom-branding-2026-11-01.md`.
 No other module/lifecycle/security contract or migration changed. Stop for review;
 the Skeleton Application remains deferred.
 
@@ -1343,7 +1342,7 @@ Final hardening passed requested scoped/full verification, uncached races/vet,
 20 repeated race handshake runs, 95.99% handwritten Server coverage (1294/1348),
 tagged compile/vet only, 35 docs regressions, strict build and 146-page validation.
 Details/changed files/limits live in
-`internal/tooling/docs/developer/reviews/server-final-hardening-2026-11-01.md`.
+`docs/internal/reviews/server-final-hardening-2026-11-01.md`.
 No real containers/PostgreSQL, external SMTP, schema changes, dependency updates,
 commit or deployment were performed. Owner source review and trusted integration
 execution remain required; Skeleton/Gomnia CLI remain deferred.
@@ -1427,14 +1426,9 @@ project/module index, not a second copy of every package reference.
   incoming links when combining sections or renaming headings.
 - The relational Auth store reference is `auth/store/orm/README.md`;
   `auth/session/postgres/README.md` separately documents SCS sessions.
-- Preserve contributor notes and historical review evidence under internal/.
-  Historical site-build instructions do not authorize recreating a website.
+- Put contributor procedures and historical review evidence under `docs/internal/`. Public guides belong under `docs/public/`.
 
-There is no documentation generation or publication pipeline. Read and edit the
-README directly; review links and examples. Do not require a Python documentation
-venv, sync, strict site build, preview tunnel, DNS or Pages configuration.
-Coverage policy and verification regression tests use Go; Python is not required.
-See `internal/tooling/docs/developer/documentation.md` for the current convention.
+The shared documentation repository builds and publishes the public guides and listed package READMEs. Framework verification uses Go. See [Writing framework documentation](docs/internal/documentation.md) for the authoring and preview workflow.
 
 ## 12. Repository root and directory policy
 
@@ -1461,11 +1455,14 @@ gomnium/
 ├── database/                 # Native SQL connectivity, PostgreSQL and Atlas integration
 ├── orm/                      # Public model API, generator and Ent integration
 ├── locale/                   # Localization metadata, catalogs and ORM administration
+├── docs/
+│   ├── public/               # Published guides and module reference index
+│   └── internal/             # Architecture records, reviews and contributor procedures
 ├── internal/
 │   ├── scripts/              # All shell entry points and shared shell logic
 │   ├── tools/                # Pinned local tools; bin/ is ignored
 │   ├── reports/              # Generated reports/evidence; ignored
-│   └── tooling/              # Generators, contributor notes, coverage and verification
+│   └── tooling/              # Generators, coverage and verification
 ├── .gitignore
 ├── AGENTS.md                 # Agent rules; required at repository root
 ├── README.md                 # Main project README
@@ -1482,7 +1479,7 @@ gomnium/
 - All shell scripts belong under `internal/scripts/`. Other project-specific tooling and Go tooling helpers/tests remain under `internal/tooling/`. Installed development tools belong under `internal/tools/`; generated reports under `internal/reports/`. Respect Go's `internal` import visibility rules.
 - Keep `.github/`, `.gitignore`, `AGENTS.md`, `README.md`, `LICENSE`, `Makefile`, `go.mod` and `go.sum` at root. The Makefile is the central developer command interface and delegates implementation to internal/scripts/.
 - **No root-level** `scripts/`, `tools/`, `.tools/`, `reports/`, temporary directories, `zensical.toml`, `requirements-docs.txt`, `HELPER.MD`, `site/`, `.venv-docs/` or `.cache/` as part of the target layout. Preserve useful content by relocating it and updating references; do not delete unverified files or working environments merely for appearances.
-- Move useful `HELPER.MD` material into a developer guide under `internal/tooling/docs/developer/`, outside the public source tree. Keep the Makefile small; do not duplicate script implementation there.
+- Move useful `HELPER.MD` material into a developer guide under `docs/internal/`, outside the public source tree. Keep the Makefile small; do not duplicate script implementation there.
 - Python virtual environments and caches should live outside the repository (for example, under the `agent` home) where practical. If sandbox permissions prevent migration, leave them safely ignored/excluded, document the manual action required, and do not create insecure permissions. Do not delete shared Go caches.
 - Ignore/exclude generated `docs/site/`, Python bytecode/environments, Go build caches and temporary coverage artifacts. `.gitignore` alone does not untrack already tracked files.
 - Keep the top-level `legacy/` checkout absent. Consult upstream Gofer when historical reference is needed; do not confuse its removal with deleting active legacy SQL compatibility fixtures.
@@ -1493,7 +1490,7 @@ gomnium/
 A relocation is complete only after affected README links, contributor notes,
 agent instructions, tests and CI references are updated. Review Markdown links
 and preserve executable examples; use the existing Go gates when code or tooling
-changes. There is no documentation-site build or preview gate. Keep cleanup
+changes. The shared publisher checks the generated site. Keep cleanup
 focused and do not change unrelated APIs. Preserve historical review evidence
 without treating its old website commands as current requirements.
 
@@ -1514,9 +1511,9 @@ without treating its old website commands as current requirements.
 Relevant existing references:
 
 - Root and module/provider `README.md` files — current public documentation.
-- `internal/tooling/docs/developer/README.md` — developer guides and validation commands.
-- `internal/tooling/docs/developer/status.md` — current scope and deferred architecture.
-- `internal/tooling/docs/developer/reviews/cache-2026-10-27.md` — historical Cache review, with original outcomes.
+- `docs/internal/README.md` — developer guides and validation commands.
+- `docs/internal/status.md` — current scope and deferred architecture.
+- `docs/internal/reviews/cache-2026-10-27.md` — historical Cache review, with original outcomes.
 - [Gofer reference documentation](https://github.com/patrickascher/gofer/tree/99ed68644d97742315ca57194d5c90971df9c6ed/docs/reference/go) — external, read-only historical reference.
 
 Priorities: explicit current user instructions; this `AGENTS.md`; the current approved module/task design; older roadmaps; historical Gofer materials. Report substantial conflicts rather than silently following outdated rules. Preserve historical audit findings accurately.
@@ -1525,7 +1522,7 @@ Completion reports must concisely identify changed files, API or tooling behavio
 
 **Current Server milestone:** Server v1 is implemented under the 2026-11-01 request;
 local verification evidence and coverage live in
-`internal/tooling/docs/developer/reviews/server-final-hardening-2026-11-01.md`
+`docs/internal/reviews/server-final-hardening-2026-11-01.md`
 (the earlier Server handoffs remain historical evidence). Owner source
 review and trusted PostgreSQL execution remain outstanding. This does not authorize
 Skeleton Application or Gomnia CLI implementation or declare framework acceptance.
@@ -1592,7 +1589,7 @@ source (including covered modifications), MPL terms and source-access informatio
 this does not relicense Gomnium's separate original MIT files. Retain the Unicode
 copyright/permission notice with copies or associated distribution documentation.
 Retained upstream notices live in internal/tooling/licenses/.
-See internal/tooling/docs/developer/licensing.md for distribution guidance.
+See docs/internal/licensing.md for distribution guidance.
 
 - Prefer the standard library and avoid unnecessary dependencies.
 - Inspect licenses before introducing dependencies and recheck on upgrades.
@@ -1695,7 +1692,7 @@ and never publish unit data as a successful integration suite. Keep reports igno
 Use documented GoLand project-shareable configuration controls and external-suite
 import. Do not modify JetBrains private files or invent IDE automation APIs.
 Reliable automatic external-suite refresh is unverified in GoLand 2026.2; use the
-manual remove/reimport procedure in internal/tooling/docs/developer/goland.md.
+manual remove/reimport procedure in docs/internal/goland.md.
 Do not claim IDE percentages or source highlighting were observed without an
 actual GoLand UI check; report any remaining manual validation explicitly.
 
