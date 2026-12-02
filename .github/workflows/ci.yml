@@ -43,6 +43,10 @@ jobs:
         if: matrix.check == 'unit-coverage'
         shell: bash
         run: make coverage 2>&1 | tee internal/reports/ci/coverage.log
+      - uses: ./.github/actions/go-coverage
+        if: matrix.check == 'unit-coverage'
+        with:
+          profile: internal/reports/coverage-unit.out
       - name: Check licenses and produce the license report
         if: matrix.check == 'licenses'
         shell: bash

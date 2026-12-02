@@ -1,0 +1,30 @@
+name: Report Go coverage
+description: Summarize a Go test coverage profile and retain its per-function report
+inputs:
+  profile:
+    description: Coverage profile path relative to the Go module
+    required: true
+  directory:
+    description: Go module directory relative to the Actions workspace
+    default: '.'
+runs:
+  using: composite
+  steps:
+    - name: Summarize Go statement coverage
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        report="$RUNNER_TEMP/go-coverage"
+        mkdir -p "$report"
+        cp "$PROFILE" "$report/coverage.out"
+        go tool cover -func="$PROFILE" > "$report/functions.txt"
+        total=$(awk '$1 == "total:" {print $NF}' "$report/functions.txt")
+        [[ "$total" =~ ^[0-9]+([.][0-9]+)?%$ ]]
+        echo "### Go statement coverage: $total" | tee -a "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: go-coverage
+        path: ${{ runner.temp }}/go-coverage/
+        if-no-files-found: error
