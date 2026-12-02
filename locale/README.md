@@ -131,7 +131,7 @@ Run `make orm-check`, `make ent-check`, `make atlas-check`,
 full `make verify`. The separate dependency-free client gate is `make locale-client-test`
 using Node.js >=24; npm is unnecessary. Trusted dev/CI must additionally run
 `go test -race -tags=integration ./locale/... -count=1 -timeout=15m` and
-`make coverage MODULE=locale INTEGRATION=1`. Restricted agents never run Docker.
+`make coverage MODULE=locale INTEGRATION=1`.
 Offline SQL-boundary tests and exact DDL comparison do not certify PostgreSQL.
 
 ## Gofer migration and implemented scope
