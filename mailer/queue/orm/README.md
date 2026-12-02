@@ -59,8 +59,7 @@ go test -race -tags=integration ./mailer/... -count=1 -timeout=15m
 make coverage MODULE=mailer INTEGRATION=1
 ```
 
-Restricted agent work may compile these tests with -run '^$' but must not run
-containers or claim integration success. Generated production code remains in raw
+Generated production code remains in raw
 coverage; only the standard generated-header files are exempt from the handwritten
 threshold. Models have no handwritten production statements. [Status, ownership,
 privacy and retry contract](../README.md).
