@@ -24,7 +24,7 @@ Choose a module to read its maintained reference. Each guide covers the public G
 
 | Module | Package references |
 | --- | --- |
-| Authentication | [Local credentials](https://github.com/gomnium/Gomnium/blob/main/auth/local/README.md), [GitHub](https://github.com/gomnium/Gomnium/blob/main/auth/github/README.md), [LDAP](https://github.com/gomnium/Gomnium/blob/main/auth/ldap/README.md), [OpenID Connect](https://github.com/gomnium/Gomnium/blob/main/auth/oidc/README.md) |
+| Authentication | [Service accounts and API keys](https://github.com/gomnium/Gomnium/blob/main/auth/apikey/README.md), [Local credentials](https://github.com/gomnium/Gomnium/blob/main/auth/local/README.md), [GitHub](https://github.com/gomnium/Gomnium/blob/main/auth/github/README.md), [LDAP](https://github.com/gomnium/Gomnium/blob/main/auth/ldap/README.md), [OpenID Connect](https://github.com/gomnium/Gomnium/blob/main/auth/oidc/README.md) |
 | Authentication storage | [Relational identities](https://github.com/gomnium/Gomnium/blob/main/auth/store/orm/README.md), [PostgreSQL sessions](https://github.com/gomnium/Gomnium/blob/main/auth/session/postgres/README.md) |
 | Authorization | [RBAC middleware](https://github.com/gomnium/Gomnium/blob/main/auth/middleware/rbac/README.md), [ORM policy store](https://github.com/gomnium/Gomnium/blob/main/auth/rbac/store/orm/README.md) |
 | Locale | [ORM catalog store](https://github.com/gomnium/Gomnium/blob/main/locale/store/orm/README.md) |

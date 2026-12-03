@@ -62,6 +62,7 @@ func Providers() []string { return providers.Names() }
 // There is no default router, listener or lifecycle resource owned by Router.
 type Router struct {
 	root         *Group
+	matched      []Middleware
 	mu           sync.Mutex
 	provider     Provider
 	routes       []registration
@@ -114,6 +115,24 @@ func isNil(v any) bool {
 		return rv.IsNil()
 	}
 	return false
+}
+
+// UseMatched installs middleware on every registered route after matching and
+// before group middleware and the security guard. RouteInfo is available.
+// Unmatched routes, redirects and SPA fallbacks retain their existing handling.
+func (r *Router) UseMatched(middlewares ...Middleware) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.frozen() {
+		return ErrFinalized
+	}
+	for _, mw := range middlewares {
+		if mw == nil {
+			return ErrInvalidRoute
+		}
+	}
+	r.matched = append(r.matched, middlewares...)
+	return nil
 }
 
 func (r *Router) frozen() bool { return r.attempt != nil || r.handler != nil }
@@ -190,7 +209,7 @@ func (r *Router) Finalize() (http.Handler, error) {
 		for g := s.group; g.parent != nil; g = g.parent {
 			ancestry = append(ancestry, g)
 		}
-		specs[i].inherited = nil
+		specs[i].inherited = append([]Middleware(nil), r.matched...)
 		for j := len(ancestry) - 1; j >= 0; j-- {
 			specs[i].inherited = append(specs[i].inherited, ancestry[j].middleware...)
 		}

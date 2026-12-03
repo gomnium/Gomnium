@@ -649,6 +649,8 @@ Root `/` is also a subtree. Group empty route path preserves the exact prefix,
 whereas `"/"` adds subtree behavior. Native Go 1.27 canonical redirects use 307.
 An existing matching route may avoid the redirect entirely.
 
+Use `Router.UseMatched` to install shared authentication middleware that needs the resolved route name, template or tags. It runs before inherited group middleware and the security guard for each registered route. For example, an application can tag machine-accessible secure groups and keep its remaining routes on browser sessions.
+
 Matched RouteInfo metadata is attached once before group middleware. RouteName,
 RoutePattern and IsSecure read typed context without route-table scans. RouteInfo
 returns an owned Tags slice. Global middleware runs outside matching and has no

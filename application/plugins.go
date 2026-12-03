@@ -18,7 +18,10 @@ type Entry struct {
 type Plugin struct {
 	Entry
 	AnyPermission []string
-	Mount         func() (finish func() error, err error)
+	// ActionPermissions are projected to compatible clients for actions inside
+	// a visible application. They do not make the application visible.
+	ActionPermissions []string
+	Mount             func() (finish func() error, err error)
 }
 
 type Registry struct{ enabled []Plugin }
@@ -37,6 +40,7 @@ func New(enabled []string, installed ...Plugin) (*Registry, error) {
 			return nil, fmt.Errorf("duplicate installed plugin %q", p.ID)
 		}
 		p.AnyPermission = slices.Clone(p.AnyPermission)
+		p.ActionPermissions = slices.Clone(p.ActionPermissions)
 		byID[p.ID] = p
 	}
 	r := &Registry{}
@@ -80,6 +84,7 @@ func (r *Registry) Permissions() []string {
 	var keys []string
 	for _, p := range r.enabled {
 		keys = append(keys, p.AnyPermission...)
+		keys = append(keys, p.ActionPermissions...)
 	}
 	slices.Sort(keys)
 	return slices.Compact(keys)

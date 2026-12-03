@@ -22,22 +22,27 @@ import (
 // Start with DefaultConfig for typed construction. File loads apply the same
 // defaults through Config/Koanf; unknown fields and invalid values fail closed.
 type Config struct {
-	Plugins   []string        `koanf:"plugins"`
-	Grid      GridConfig      `koanf:"grid"`
-	App       AppConfig       `koanf:"app"`
-	Server    ServerConfig    `koanf:"server"`
-	HTTP      HTTPConfig      `koanf:"http"`
-	Database  DatabaseConfig  `koanf:"database"`
-	Cache     CacheConfig     `koanf:"cache"`
-	Scheduler SchedulerConfig `koanf:"scheduler"`
-	Mailer    MailerConfig    `koanf:"mailer"`
-	Locale    LocaleConfig    `koanf:"locale"`
-	Logging   LoggingConfig   `koanf:"logging"`
+	Administration AdministrationConfig `koanf:"administration"`
+	Plugins        []string             `koanf:"plugins"`
+	Grid           GridConfig           `koanf:"grid"`
+	App            AppConfig            `koanf:"app"`
+	Server         ServerConfig         `koanf:"server"`
+	HTTP           HTTPConfig           `koanf:"http"`
+	Database       DatabaseConfig       `koanf:"database"`
+	Cache          CacheConfig          `koanf:"cache"`
+	Scheduler      SchedulerConfig      `koanf:"scheduler"`
+	Mailer         MailerConfig         `koanf:"mailer"`
+	Locale         LocaleConfig         `koanf:"locale"`
+	Logging        LoggingConfig        `koanf:"logging"`
 }
 
 // GridConfig supplies application-wide defaults for grid constructors. Zero uses the grid package default.
 type GridConfig struct {
 	PageSize int `koanf:"page_size"`
+}
+
+type AdministrationConfig struct {
+	InactivityDays int `koanf:"inactivity_days"`
 }
 
 type AppConfig struct {
@@ -226,6 +231,9 @@ func urlPath(s string) bool {
 	return strings.HasPrefix(s, "/") && path.Clean(s) == s && !strings.ContainsAny(s, "{}\\%?#") && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
 }
 func (c Config) Validate() error {
+	if c.Administration.InactivityDays < 0 || c.Administration.InactivityDays > 3650 {
+		return invalid("administration.inactivity_days")
+	}
 	if c.Grid.PageSize < 0 || c.Grid.PageSize > 1000 {
 		return invalid("grid.page_size")
 	}

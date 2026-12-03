@@ -20,6 +20,7 @@ import (
 	"github.com/gomnium/gomnium/auth/middleware/authentication"
 	"github.com/gomnium/gomnium/cache"
 	"github.com/gomnium/gomnium/controller"
+	"github.com/gomnium/gomnium/grid"
 	"github.com/gomnium/gomnium/locale"
 	"github.com/gomnium/gomnium/mailer"
 	"github.com/gomnium/gomnium/router"
@@ -122,6 +123,8 @@ type Options struct {
 // serialized between Init and Start. Inspection and public JSON updates are safe
 // concurrently with serving. Infrastructure accessors return borrowed references.
 type Server struct {
+	localeMetadata    locale.Metadata
+	installedGrids    []*grid.Grid
 	c                 Config
 	o                 Options
 	router            *router.Router
@@ -223,7 +226,45 @@ func nilValue(v any) bool {
 	}
 	return false
 }
-func (s *Server) State() State           { s.mu.RLock(); defer s.mu.RUnlock(); return s.state }
+func (s *Server) State() State { s.mu.RLock(); defer s.mu.RUnlock(); return s.state }
+
+func (s *Server) RegisterLocaleMetadata(items ...locale.Descriptor) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	known := map[string]locale.Descriptor{}
+	for _, d := range s.localeMetadata.Descriptors() {
+		known[d.Key] = d
+	}
+	additions := []locale.Descriptor{}
+	for _, d := range items {
+		if prev, ok := known[d.Key]; ok {
+			if prev != d {
+				return locale.ErrConflict
+			}
+			continue
+		}
+		known[d.Key] = d
+		additions = append(additions, d)
+	}
+	return s.localeMetadata.Register(additions...)
+}
+func (s *Server) LocaleDescriptors() []locale.Descriptor { return s.localeMetadata.Descriptors() }
+
+// RegisterGrid records an installed grid during route assembly for administrative inspection.
+func (s *Server) RegisterGrid(g *grid.Grid) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.installedGrids = append(s.installedGrids, g)
+}
+func (s *Server) GridPermissionMappings() []grid.PermissionMapping {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows := []grid.PermissionMapping{}
+	for _, g := range s.installedGrids {
+		rows = append(rows, g.PermissionMappings()...)
+	}
+	return rows
+}
 func (s *Server) Router() *router.Router { return s.router }
 
 // Address reports the actual bound address, including an ephemeral port.
