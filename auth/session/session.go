@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/alexedwards/scs/v2"
@@ -81,6 +82,7 @@ func New(o Options) (*Manager, error) {
 func (m *Manager) Middleware(next http.Handler) http.Handler {
 	protected := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(context.WithValue(r.Context(), responseKey{}, w.Header()))
+		r = r.WithContext(context.WithValue(r.Context(), browserKey{}, r.UserAgent()))
 		if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {
 			sensitive(w.Header())
 			if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != m.origin {
@@ -119,6 +121,8 @@ func (m *Manager) Establish(ctx context.Context, p auth.Principal) error {
 	m.manager.Put(ctx, "auth_issuer", r.Key.Issuer)
 	m.manager.Put(ctx, "auth_subject", r.Key.Subject)
 	m.manager.Put(ctx, "auth_at", r.AuthenticatedAt.UnixNano())
+	agent, _ := ctx.Value(browserKey{}).(string)
+	m.manager.Put(ctx, "auth_browser", browserName(agent))
 	m.manager.Put(ctx, "auth_binding", auth.Random())
 	return nil
 }
@@ -146,6 +150,22 @@ func (m *Manager) Logout(ctx context.Context) error {
 }
 
 type responseKey struct{}
+type browserKey struct{}
+
+// Keep only a coarse display label. The browser family is advisory and never
+// participates in session identity, device counting or authorization.
+func browserName(agent string) string {
+	for _, family := range []struct{ marker, name string }{
+		{"Edg/", "Edge"}, {"EdgA/", "Edge"}, {"EdgiOS/", "Edge"},
+		{"Firefox/", "Firefox"}, {"FxiOS/", "Firefox"},
+		{"Chrome/", "Chrome"}, {"CriOS/", "Chrome"}, {"Safari/", "Safari"},
+	} {
+		if strings.Contains(agent, family.marker) {
+			return family.name
+		}
+	}
+	return ""
+}
 
 func sensitive(header http.Header) {
 	header.Set("Cache-Control", "no-store")

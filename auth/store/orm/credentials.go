@@ -127,3 +127,62 @@ func (s *Store) UpgradeHash(ctx context.Context, id, previous, replacement strin
 		return s.security.UpgradeHash(ctx, tx, u.ID, previous, replacement)
 	})
 }
+
+// UpdateLocalProfile edits application contact details for an exclusively native account.
+// Identity ownership and edits are serialized with linking and provider synchronization.
+func (s *Store) UpdateLocalProfile(ctx context.Context, id, name, email string) error {
+	claims := auth.Claims{Key: auth.Key{Provider: "local", Issuer: "local", Subject: id}, Profile: auth.Profile{DisplayName: name, Email: email}}
+	if claims.Validate() != nil {
+		return auth.ErrConfiguration
+	}
+	return s.transaction(ctx, func(tx *models.Tx) error {
+		user, err := s.lockUser(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		client := tx.Client()
+		_, err = activeLocalLogin(ctx, client, user.ID)
+		if err != nil {
+			return err
+		}
+		external, err := client.QueryIdentity().Where(query.Eq("UserID", user.ID), query.Eq("Active", true), query.Ne("Provider", "local")).Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if external {
+			return auth.ErrConflict
+		}
+		user.DisplayName, user.ContactEmail, user.UpdatedAt = name, email, time.Now().UTC()
+		return user.Update(ctx, client, "DisplayName", "ContactEmail", "UpdatedAt")
+	})
+}
+
+// ResetLocalPassword replaces an existing local credential without linking a new identity.
+// The credential revision and the account's session version advance in the same transaction.
+func (s *Store) ResetLocalPassword(ctx context.Context, id, hash string) error {
+	if !validHash(hash) {
+		return auth.ErrConfiguration
+	}
+	return s.transaction(ctx, func(tx *models.Tx) error {
+		user, err := s.lockUser(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		client := tx.Client()
+		login, err := activeLocalLogin(ctx, client, user.ID)
+		if err != nil {
+			return err
+		}
+		if err = saveLocal(ctx, client, user.ID, login, hash); err != nil {
+			return err
+		}
+		return bump(ctx, client, &user)
+	})
+}
+func activeLocalLogin(ctx context.Context, client *models.Client, id uuid.UUID) (string, error) {
+	c, err := client.QueryCredential().Select("LoginIdentifier").Where(query.Eq("ID", id), query.Has("User", query.Has("Identities", query.Eq("Provider", "local"), query.Eq("Issuer", "local"), query.Eq("Active", true)))).First(ctx)
+	if errors.Is(err, query.ErrNotFound) {
+		return "", auth.ErrConflict
+	}
+	return c.LoginIdentifier, err
+}

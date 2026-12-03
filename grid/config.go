@@ -161,7 +161,7 @@ func New(c Config, s Source) (*Grid, error) {
 	if c.DescriptionKey == "" {
 		c.DescriptionKey = d.DescriptionKey
 	}
-	g.presentation = Presentation{RowActionsPosition: c.RowActionsPosition, ID: c.ID, Title: c.Title, TitleKey: c.TitleKey, Subtitle: c.Subtitle, SubtitleKey: c.SubtitleKey, Description: c.Description, DescriptionKey: c.DescriptionKey, Help: c.Help, HelpKey: c.HelpKey, EmptyKey: c.EmptyKey, ShowTitle: !c.HideTitle, ShowDescription: !c.HideDescription, RowSelection: c.RowSelection, RowActions: !c.DisableRowActions, Pagination: !c.DisablePagination, Filtering: !c.DisableFiltering, AdvancedFilter: !c.DisableFiltering && !c.DisableAdvancedFilter, QuickSearch: !c.DisableFiltering && !c.DisableQuickSearch, PageSize: c.PageSize, AllowedPageSizes: c.AllowedPageSizes, MaxPageSize: c.MaxPageSize, Count: count}
+	g.presentation = Presentation{StripedRows: c.StripedRows, QuickFiltersAlwaysVisible: c.QuickFiltersAlwaysVisible && !c.DisableFiltering && !c.DisableAdvancedFilter, RowActionsPosition: c.RowActionsPosition, ID: c.ID, Title: c.Title, TitleKey: c.TitleKey, Subtitle: c.Subtitle, SubtitleKey: c.SubtitleKey, Description: c.Description, DescriptionKey: c.DescriptionKey, Help: c.Help, HelpKey: c.HelpKey, EmptyKey: c.EmptyKey, ShowTitle: !c.HideTitle, ShowDescription: !c.HideDescription, RowSelection: c.RowSelection, RowActions: !c.DisableRowActions, Pagination: !c.DisablePagination, Filtering: !c.DisableFiltering, AdvancedFilter: !c.DisableFiltering && !c.DisableAdvancedFilter, QuickSearch: !c.DisableFiltering && !c.DisableQuickSearch, PageSize: c.PageSize, AllowedPageSizes: c.AllowedPageSizes, MaxPageSize: c.MaxPageSize, Count: count}
 	if c.ControllerID == "" {
 		c.ControllerID = c.ID
 	}
@@ -334,6 +334,7 @@ func New(c Config, s Source) (*Grid, error) {
 			f.Views = *o.Views
 		}
 		f.Visible = f.Views.Table
+		f.ShowQuickFilter = f.ShowQuickFilter || o.ShowQuickFilter
 		if o.DefaultSort != nil {
 			v := *o.DefaultSort
 			f.DefaultSort = &v

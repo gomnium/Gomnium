@@ -152,6 +152,7 @@ type Field struct {
 	SortDirections  []Direction     `json:"sortDirections,omitempty"`
 	NullOrders      []string        `json:"nullOrders,omitempty"`
 	DefaultSort     *DefaultSort    `json:"defaultSort,omitempty"`
+	ShowQuickFilter bool            `json:"showQuickFilter,omitempty"`
 	Filterable      bool            `json:"filterable"`
 	FilterOperators []Operator      `json:"filterOperators,omitempty"`
 	Searchable      bool            `json:"searchable,omitempty"`
@@ -238,29 +239,31 @@ type Page struct {
 	Actions       []ActionDescriptor `json:"actions,omitempty"`
 }
 type Presentation struct {
-	ID                 string `json:"id"`
-	Title              string `json:"title,omitempty"`
-	TitleKey           string `json:"titleKey,omitempty"`
-	Subtitle           string `json:"subtitle,omitempty"`
-	SubtitleKey        string `json:"subtitleKey,omitempty"`
-	Description        string `json:"description,omitempty"`
-	DescriptionKey     string `json:"descriptionKey,omitempty"`
-	Help               string `json:"help,omitempty"`
-	HelpKey            string `json:"helpKey,omitempty"`
-	EmptyKey           string `json:"emptyKey,omitempty"`
-	ShowTitle          bool   `json:"showTitle"`
-	ShowDescription    bool   `json:"showDescription"`
-	RowSelection       bool   `json:"rowSelection"`
-	RowActions         bool   `json:"rowActions"`
-	RowActionsPosition string `json:"rowActionsPosition,omitempty"`
-	Pagination         bool   `json:"pagination"`
-	Filtering          bool   `json:"filtering"`
-	AdvancedFilter     bool   `json:"advancedFilter"`
-	QuickSearch        bool   `json:"quickSearch"`
-	PageSize           int    `json:"pageSize"`
-	AllowedPageSizes   []int  `json:"allowedPageSizes"`
-	MaxPageSize        int    `json:"maxPageSize"`
-	Count              bool   `json:"count"`
+	StripedRows               bool   `json:"stripedRows,omitempty"`
+	QuickFiltersAlwaysVisible bool   `json:"quickFiltersAlwaysVisible,omitempty"`
+	ID                        string `json:"id"`
+	Title                     string `json:"title,omitempty"`
+	TitleKey                  string `json:"titleKey,omitempty"`
+	Subtitle                  string `json:"subtitle,omitempty"`
+	SubtitleKey               string `json:"subtitleKey,omitempty"`
+	Description               string `json:"description,omitempty"`
+	DescriptionKey            string `json:"descriptionKey,omitempty"`
+	Help                      string `json:"help,omitempty"`
+	HelpKey                   string `json:"helpKey,omitempty"`
+	EmptyKey                  string `json:"emptyKey,omitempty"`
+	ShowTitle                 bool   `json:"showTitle"`
+	ShowDescription           bool   `json:"showDescription"`
+	RowSelection              bool   `json:"rowSelection"`
+	RowActions                bool   `json:"rowActions"`
+	RowActionsPosition        string `json:"rowActionsPosition,omitempty"`
+	Pagination                bool   `json:"pagination"`
+	Filtering                 bool   `json:"filtering"`
+	AdvancedFilter            bool   `json:"advancedFilter"`
+	QuickSearch               bool   `json:"quickSearch"`
+	PageSize                  int    `json:"pageSize"`
+	AllowedPageSizes          []int  `json:"allowedPageSizes"`
+	MaxPageSize               int    `json:"maxPageSize"`
+	Count                     bool   `json:"count"`
 }
 type Schema struct {
 	RowKey bool `json:"rowKey,omitempty"`
@@ -278,7 +281,9 @@ type Schema struct {
 // defaults. Hidden table fields lose default search/filter/client-sort eligibility. Explicit
 // source-supported opt-ins still require independent permissions.
 type FieldOptions struct {
-	Values []string
+	// ShowQuickFilter keeps this column filter visible when other filters are collapsed.
+	ShowQuickFilter bool
+	Values          []string
 
 	ID                                                             string
 	Type                                                           Type
@@ -297,6 +302,9 @@ func Position(v int) *int { return &v }
 // Config is cloned by New. All behavior is immutable afterwards. Policy and
 // callbacks remain trusted application dependencies and must be race-safe.
 type Config struct {
+	StripedRows bool
+	// QuickFiltersAlwaysVisible keeps supported column filters open in clients.
+	QuickFiltersAlwaysVisible bool
 	// RowActionsPosition optionally places the action column on the left or right (default).
 	RowActionsPosition string
 	ControllerID       string

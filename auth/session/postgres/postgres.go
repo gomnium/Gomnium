@@ -22,9 +22,10 @@ import (
 // and statement timeouts on the supplied pool. Cleanup does accept a context.
 // The Auth session manager hashes tokens before storage; never expose store data.
 type Store struct {
-	db    *sql.DB
-	store *upstream.PostgresStore
-	log   *slog.Logger
+	db            *sql.DB
+	store         *upstream.PostgresStore
+	log           *slog.Logger
+	activityCodec scs.Codec
 }
 
 var _ scs.Store = (*Store)(nil)
@@ -34,6 +35,9 @@ var _ scs.Store = (*Store)(nil)
 type Options struct {
 	DB     *sql.DB
 	Logger *slog.Logger
+	// ActivityCodec enables the account activity index for hosts using Gomnium
+	// Auth. Supply the same codec as the SCS manager. Existing hosts may omit it.
+	ActivityCodec scs.Codec
 }
 
 // New uses a fixed private table name and disables upstream background cleanup
@@ -42,7 +46,10 @@ func New(o Options) (*Store, error) {
 	if o.DB == nil {
 		return nil, auth.ErrConfiguration
 	}
-	return &Store{o.DB, upstream.NewWithConfig(o.DB, upstream.Config{TableName: "public.gomnium_auth_sessions"}), o.Logger}, nil
+	if o.ActivityCodec != nil && auth.Nil(o.ActivityCodec) {
+		return nil, auth.ErrConfiguration
+	}
+	return &Store{db: o.DB, store: upstream.NewWithConfig(o.DB, upstream.Config{TableName: "public.gomnium_auth_sessions"}), log: o.Logger, activityCodec: o.ActivityCodec}, nil
 }
 
 func (s *Store) failure(ctx context.Context, err error) error {
@@ -56,6 +63,9 @@ func (s *Store) Find(token string) ([]byte, bool, error) {
 	return b, ok, s.failure(context.Background(), e)
 }
 func (s *Store) Commit(token string, b []byte, expiry time.Time) error {
+	if s.activityCodec != nil {
+		return s.commitActivity(token, b, expiry)
+	}
 	return s.failure(context.Background(), s.store.Commit(token, b, expiry))
 }
 func (s *Store) Delete(token string) error {
