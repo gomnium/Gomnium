@@ -8,6 +8,7 @@ Use the [public guides](../public/index.md) and [package references](../../READM
 - [Database, Ent and Atlas](adr/database-ent-atlas.md) records the architecture inspection and refactor requirements.
 - [ORM model and Ent facade](adr/orm-ent-model-facade.md) describes the model and generation boundary.
 - [RBAC](adr/rbac.md) records the authorization design.
+- [Routes, roles and navigation](routes-roles-and-navigation.md) describes the current route catalog, role grants, drawer composition and the pending navigation redesign.
 - [Status and deferred work](status.md) links milestones to the [dated reviews](reviews/). Each review reports checks and paths as they existed at that revision.
 
 ## Contributor workflows

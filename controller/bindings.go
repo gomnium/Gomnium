@@ -172,6 +172,15 @@ func (a *BoundAction) Handle(group *router.Group, method, path string, options .
 	if len(options) != 1 || options[0].Name == "" {
 		return invalid("binding requires named RouteOptions")
 	}
+	opt := options[0]
+	opt.Controller = a.controllerID
+	if opt.Description == "" {
+		opt.Description = a.action.Help
+		if opt.Description == "" {
+			opt.Description = a.action.Label
+		}
+	}
+	options = []router.RouteOptions{opt}
 	before := len(b.router.Routes())
 	var err error
 	if group == nil {

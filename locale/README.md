@@ -615,3 +615,16 @@ through the ordinary authorized workflow: equal revisions with different bytes
 still fail with ErrConflict. Never edit manifests, remove locks or rewrite existing
 hash files to bypass that check. Consumers migrate by fetching the new manifest
 and installing a complete validated catalog. No ORM schema or Atlas history changes.
+
+### LibreTranslate suggestions
+
+Import `github.com/gomnium/gomnium/locale/libretranslate` to register the
+`libretranslate` factory. Its options are the complete POST endpoint and
+an optional server-side API key (`endpoint` and `api_key` for map options).
+Inject the resulting MachineProvider into the administration translation editor.
+A different provider can implement the same Translate method and register its own factory.
+
+Editor.Suggest requests one public, externally translatable source message at the
+editor's current version. The suggestion is editable. Saving uses the usual
+version check and publication path. Language support depends on the configured
+provider and its installed models.

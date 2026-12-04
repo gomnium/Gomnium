@@ -21,6 +21,39 @@ func New(a *policy.Authorizer) (*Adapter, error) {
 	}
 	return &Adapter{a}, nil
 }
+
+// EndpointGuard checks the matched secure endpoint after authentication and
+// before its handler-specific checks. Public routes never pass through the guard.
+func (a *Adapter) EndpointGuard(authenticationGuard router.Guard) router.Guard {
+	return router.GuardFunc(func(r *http.Request, route router.Route) (router.Identity, error) {
+		id, err := authenticationGuard.Check(r, route)
+		if err != nil {
+			return router.Identity{}, err
+		}
+		p, ok := authentication.From(r)
+		if !ok || id.Subject != p.User().ID {
+			return router.Identity{}, router.ErrUnauthenticated
+		}
+		allowed, err := a.authorizer.Check(r.Context(), p, route.EndpointPermission())
+		if errors.Is(err, policy.ErrUnauthenticated) {
+			return router.Identity{}, router.ErrUnauthenticated
+		}
+		if err != nil {
+			return router.Identity{}, err
+		}
+		if !allowed {
+			return router.Identity{}, router.ErrForbidden
+		}
+		return id, nil
+	})
+}
+
+// Protect binds the enforced all-of guard and its inspectable permission keys together.
+func (a *Adapter) Protect(options router.RouteOptions, keys ...string) router.RouteOptions {
+	options.Permissions = append(slices.Clone(options.Permissions), keys...)
+	options.Middleware = append(slices.Clone(options.Middleware), a.RequireAll(keys...))
+	return options
+}
 func (a *Adapter) Require(key string) router.Middleware        { return a.require(policy.All, []string{key}) }
 func (a *Adapter) RequireAll(keys ...string) router.Middleware { return a.require(policy.All, keys) }
 func (a *Adapter) RequireAny(keys ...string) router.Middleware { return a.require(policy.Any, keys) }

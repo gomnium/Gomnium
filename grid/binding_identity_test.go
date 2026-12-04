@@ -33,12 +33,12 @@ func TestGridChecksControllerActionAndAliasIdentity(t *testing.T) {
 	}
 	c.ControllerID = "employees"
 	c.Policy = PolicyFunc(allPolicy)
-	c.Actions = []Action{{ID: "download_csv", AliasFor: "export", Placement: Toolbar, Enabled: true, Binding: bindingFor(t, "employees", "export"), Route: "employees.export", Available: func(context.Context, auth.Principal, string) (Availability, error) {
+	c.Actions = []Action{{ID: "download_csv", AliasFor: "export", Placement: Toolbar, Enabled: true, Binding: bindingFor(t, "employees", "export"), Route: "employees.export", ViewRoute: "exports.preview", Available: func(context.Context, auth.Principal, string) (Availability, error) {
 		return Availability{Enabled: true}, nil
 	}}}
 	g := newGrid(t, c, base())
 	s, e := g.Schema(ctx, actor)
-	if e != nil || s.Actions[0].ID != "download_csv" || s.Actions[0].Route != "employees.export" {
+	if e != nil || s.Actions[0].ID != "download_csv" || s.Actions[0].Route != "employees.export" || s.Actions[0].ViewRoute != "exports.preview" {
 		t.Fatal(s, e)
 	}
 	copy := c.Actions[0]

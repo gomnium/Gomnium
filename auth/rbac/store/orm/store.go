@@ -7,7 +7,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/gomnium/gomnium/router"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gomnium/gomnium/auth"
@@ -302,6 +304,11 @@ func (s *Store) Inspect(ctx context.Context, p auth.Principal, userID uuid.UUID)
 
 // CreateRole creates an unassigned role with no permissions or parent.
 func (s *Store) CreateRole(ctx context.Context, p auth.Principal, input rbac.RoleInput) (rbac.Role, error) {
+	return s.CreateRoleWithParent(ctx, p, input, uuid.Nil)
+}
+
+// CreateRoleWithParent creates the role and its optional inheritance link atomically.
+func (s *Store) CreateRoleWithParent(ctx context.Context, p auth.Principal, input rbac.RoleInput, parentID uuid.UUID) (rbac.Role, error) {
 	var result models.Role
 	if err := input.Validate(); err != nil {
 		return rbac.Role{}, err
@@ -315,6 +322,12 @@ func (s *Store) CreateRole(ctx context.Context, p auth.Principal, input rbac.Rol
 			return rbac.ErrLimit
 		}
 		result = models.Role{Key: input.Key, Name: input.Name, Description: input.Description}
+		if parentID != uuid.Nil {
+			if _, err := role(ctx, c, parentID); err != nil {
+				return err
+			}
+			result.ParentID = &parentID
+		}
 		return result.Create(ctx, c)
 	})
 	if err != nil {
@@ -343,6 +356,15 @@ func (s *Store) UpdateRole(ctx context.Context, p auth.Principal, id uuid.UUID, 
 // DeleteRole atomically revokes direct assignments/grants and detaches children.
 // Children retain their own grants; they never implicitly adopt the grandparent.
 func (s *Store) DeleteRole(ctx context.Context, p auth.Principal, id uuid.UUID) error {
+	return s.deleteRole(ctx, p, id, false)
+}
+
+// DeleteUnusedRole rejects roles assigned to accounts or inherited by child roles.
+func (s *Store) DeleteUnusedRole(ctx context.Context, p auth.Principal, id uuid.UUID) error {
+	return s.deleteRole(ctx, p, id, true)
+}
+
+func (s *Store) deleteRole(ctx context.Context, p auth.Principal, id uuid.UUID, unusedOnly bool) error {
 	if !validIDs(id) {
 		return rbac.ErrInvalid
 	}
@@ -354,6 +376,15 @@ func (s *Store) DeleteRole(ctx context.Context, p auth.Principal, id uuid.UUID) 
 		children, err := c.QueryRole().Where(query.Eq("ParentID", id)).Limit(MaxRoles + 1).All(ctx)
 		if err != nil {
 			return err
+		}
+		if unusedOnly {
+			count, err := c.QueryUserRole().Where(query.Eq("RoleID", id)).Count(ctx)
+			if err != nil {
+				return err
+			}
+			if count != 0 || len(children) != 0 {
+				return rbac.ErrConflict
+			}
 		}
 		if len(children) > MaxRoles {
 			return rbac.ErrLimit
@@ -367,7 +398,7 @@ func (s *Store) DeleteRole(ctx context.Context, p auth.Principal, id uuid.UUID) 
 		}
 		// A role may belong to arbitrarily many users; delete in bounded batches.
 		const batch = 256
-		for {
+		for !unusedOnly {
 			assignments, err := c.QueryUserRole().Where(query.Eq("RoleID", id)).Limit(batch).All(ctx)
 			if err != nil {
 				return err
@@ -396,6 +427,119 @@ func (s *Store) DeleteRole(ctx context.Context, p auth.Principal, id uuid.UUID) 
 			}
 		}
 		return r.Delete(ctx, c)
+	})
+}
+
+// RegisterDefinitions installs trusted plugin metadata at startup after bootstrap.
+// This never grants a permission to a role.
+func (s *Store) RegisterDefinitions(ctx context.Context, definitions map[string]string) error {
+	if len(definitions) == 0 {
+		return nil
+	}
+	return s.transaction(ctx, func(tx *models.Tx) error {
+		lock, err := s.policy(ctx, tx, true)
+		if err != nil {
+			return err
+		}
+		if lock.ManagementKey == "" {
+			return nil
+		}
+		c := tx.Client()
+		rows, err := c.QueryPermission().All(ctx)
+		if err != nil {
+			return err
+		}
+		known := map[string]models.Permission{}
+		for _, row := range rows {
+			known[row.Key] = row
+		}
+		for key, description := range definitions {
+			if rbac.ValidatePermission(key) != nil || description == "" || rbac.ValidateDescription(description) != nil {
+				return rbac.ErrInvalid
+			}
+			row, exists := known[key]
+			if !exists {
+				if len(known) >= MaxPermissions {
+					return rbac.ErrLimit
+				}
+				row = models.Permission{Key: key, Description: description}
+				if err := row.Create(ctx, c); err != nil {
+					return err
+				}
+				known[key] = row
+			} else if row.Description != description {
+				row.Description = description
+				if err := row.Update(ctx, c, "Description"); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// RegisterEndpoints reconciles the secure router inventory before traffic starts.
+// The first installation seeds existing guarded routes from their existing grants.
+// Existing session endpoints that were open to signed-in users are supplied by the host.
+// Subsequent registrations create definitions only. Revocations survive restarts.
+func (s *Store) RegisterEndpoints(ctx context.Context, routes []router.Route, signedInEndpoints []string) error {
+	return s.transaction(ctx, func(tx *models.Tx) error {
+		lock, err := s.policy(ctx, tx, true)
+		if err != nil {
+			return err
+		}
+		if lock.ManagementKey == "" {
+			return rbac.ErrConfiguration
+		}
+		c := tx.Client()
+		all, err := c.QueryPermission().All(ctx)
+		if err != nil {
+			return err
+		}
+		known := map[string]bool{}
+		initial := true
+		for _, p := range all {
+			known[p.Key] = true
+			if strings.HasPrefix(p.Key, "endpoint:r") {
+				initial = false
+			}
+		}
+		for _, route := range routes {
+			key := route.EndpointPermission()
+			if key == "" || known[key] {
+				continue
+			}
+			if len(known) >= MaxPermissions {
+				return rbac.ErrLimit
+			}
+			name := route.Method + " " + route.Pattern
+			// The path is returned verbatim by the router catalog. The permission description
+			// is optional for long patterns exceeding the RBAC description limit.
+			desc := name
+			if rbac.ValidateDescription(desc) != nil {
+				desc = "Access registered endpoint"
+			}
+			def := models.Permission{Key: key, Description: desc}
+			if err := def.Create(ctx, c); err != nil {
+				return err
+			}
+			known[key] = true
+			if !initial {
+				continue
+			}
+			if len(route.Permissions) > 0 {
+				// Copy the most specific existing prerequisite. All service and route checks still run.
+				_, err = c.ExecContext(ctx, `INSERT INTO public.gomnium_rbac_role_permissions(id,role_id,permission_id)
+ SELECT gen_random_uuid(),g.role_id,$1 FROM public.gomnium_rbac_role_permissions g JOIN public.gomnium_rbac_permissions p ON p.id=g.permission_id WHERE p.key=$2`, def.ID, route.Permissions[len(route.Permissions)-1])
+			} else if slices.Contains(signedInEndpoints, name) {
+				_, err = c.ExecContext(ctx, `INSERT INTO public.gomnium_rbac_role_permissions(id,role_id,permission_id)
+ SELECT gen_random_uuid(),id,$1 FROM public.gomnium_rbac_roles WHERE parent_id IS NULL`, def.ID)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -473,6 +617,37 @@ func (s *Store) GrantPermission(ctx context.Context, p auth.Principal, roleID, p
 		}
 		grant := models.RolePermission{RoleID: roleID, PermissionID: permissionID}
 		return grant.Create(ctx, c)
+	})
+}
+
+// SetDirectPermissions replaces the role's direct grants for the supplied keys atomically.
+func (s *Store) SetDirectPermissions(ctx context.Context, p auth.Principal, roleID uuid.UUID, changes map[string]bool) error {
+	return s.admin(ctx, p, uuid.Nil, func(c *models.Client) error {
+		if _, err := role(ctx, c, roleID); err != nil {
+			return err
+		}
+		for key, enabled := range changes {
+			perm, err := c.QueryPermission().Where(query.Eq("Key", key)).First(ctx)
+			if err != nil {
+				return err
+			}
+			grants, err := c.QueryRolePermission().Where(query.Eq("RoleID", roleID), query.Eq("PermissionID", perm.ID)).All(ctx)
+			if err != nil {
+				return err
+			}
+			if enabled && len(grants) == 0 {
+				grant := models.RolePermission{RoleID: roleID, PermissionID: perm.ID}
+				if err := grant.Create(ctx, c); err != nil {
+					return err
+				}
+			}
+			if !enabled && len(grants) > 0 {
+				if err := grants[0].Delete(ctx, c); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
 }
 

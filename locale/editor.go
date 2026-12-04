@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -16,11 +17,13 @@ type EditorLanguage struct {
 	Translated int `json:"translated"`
 }
 type EditorEntry struct {
-	Key     string `json:"key"`
-	Owner   string `json:"owner"`
-	Source  Forms  `json:"source"`
-	Value   Forms  `json:"value"`
-	Missing bool   `json:"missing"`
+	Key        string `json:"key"`
+	Owner      string `json:"owner"`
+	Origin     Origin `json:"origin"`
+	Source     Forms  `json:"source"`
+	Value      Forms  `json:"value"`
+	Missing    bool   `json:"missing"`
+	CanSuggest bool   `json:"canSuggest"`
 }
 type EditorView struct {
 	Version   uint64           `json:"version,string"`
@@ -56,7 +59,7 @@ func (e Editor) View(ctx context.Context, tag string) (EditorView, error) {
 						v = m.Source
 					}
 				}
-				out.Entries = append(out.Entries, EditorEntry{key, m.Owner, m.Source, v, !present && lang != m.SourceLanguage})
+				out.Entries = append(out.Entries, EditorEntry{key, m.Owner, m.Origin, m.Source, v, !present && lang != m.SourceLanguage, m.External && lang != m.SourceLanguage})
 			}
 		}
 		out.Languages = append(out.Languages, l)
@@ -131,6 +134,19 @@ func (e Editor) Save(ctx context.Context, actor string, version uint64, tag, key
 		if l, ok := s.Languages[tag]; !ok || !l.Enabled {
 			return ErrNotFound
 		}
+		// A cleared override keeps its row and audit trail, so source sync cannot re-seed it.
+		if !slices.ContainsFunc(formValues(value), func(v string) bool { return strings.TrimSpace(v) != "" }) {
+			pair := Pair{key, tag}
+			tr, exists := s.Translations[pair]
+			if !exists || tr.PublishedRevision == "" {
+				return nil
+			}
+			tr.Status, tr.Published, tr.PublishedRevision = Draft, Forms{}, ""
+			tr.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
+			s.Translations[pair] = tr
+			s.Changes = append(s.Changes, Change{Translation: tr, Actor: actor, Action: "edit", At: tr.UpdatedAt})
+			return nil
+		}
 		if err := ValidateTranslation(m.Source, value); err != nil {
 			return err
 		}
@@ -139,4 +155,36 @@ func (e Editor) Save(ctx context.Context, actor string, version uint64, tag, key
 		s.Changes = append(s.Changes, Change{Translation: tr, Actor: actor, Action: "published", At: tr.UpdatedAt})
 		return nil
 	})
+}
+
+// Suggest translates one eligible source message without writing the editor state.
+// The caller supplies its authorized editor capability and a configured provider.
+func (e Editor) Suggest(ctx context.Context, provider MachineProvider, tag, key string, version uint64) (Forms, error) {
+	if nilValue(provider) {
+		return Forms{}, ErrUnavailable
+	}
+	state, err := e.Store.Load(ctx)
+	if err != nil {
+		return Forms{}, err
+	}
+	if version != state.Version {
+		return Forms{}, ErrStale
+	}
+	m, ok := state.Messages[key]
+	if !ok || !m.Public || !m.External || m.Obsolete {
+		return Forms{}, ErrDenied
+	}
+	if !state.Languages[tag].Enabled || tag == m.SourceLanguage {
+		return Forms{}, ErrInvalid
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	results, err := provider.Translate(ctx, Batch{Source: m.SourceLanguage, Target: tag, Messages: []MachineMessage{{key, m.Revision, m.Source}}, MaxResponseBytes: 65536})
+	if err != nil {
+		return Forms{}, ErrUnavailable
+	}
+	if len(results) != 1 || results[0].Key != key || ValidateTranslation(m.Source, results[0].Content) != nil {
+		return Forms{}, ErrInvalid
+	}
+	return results[0].Content, nil
 }

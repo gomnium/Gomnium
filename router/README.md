@@ -1071,3 +1071,8 @@ rejects hidden/traversal/symlink paths, disables directories/indexes, supports
 embed.FS and leaves TLS/security-header policy to the application. Root ownership
 and asset-tree constraints are explicit. Logger output omits raw URLs, addresses,
 credentials and panic values. No automatic panic-to-client response is installed.
+
+
+### Descriptions in the route catalog
+
+Supply `router.RouteOptions{Description: "List registered jobs"}` when registering a handler. Controller-bound routes also report their controller ID. If the route omits a description, the controller binding uses the action help text, falling back to its label. The role editor shows the description beside its HTTP method and grid operation in the Description column.

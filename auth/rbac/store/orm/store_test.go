@@ -158,6 +158,13 @@ func TestAdministrativeTransactionsAndRollback(t *testing.T) {
 			}
 			return e
 		}},
+		{name: "create role with parent", steps: []step{count("gomnium_rbac_roles", 1), roleRows(rrow(parentID, "employee", nil)), execute(`INSERT INTO "public"."gomnium_rbac_roles"`)}, call: func(s *Store, p auth.Principal) error {
+			role, err := s.CreateRoleWithParent(t.Context(), p, rbac.RoleInput{Key: "shipping", Name: "Shipping"}, parentID)
+			if err == nil && (role.ParentID == nil || *role.ParentID != parentID) {
+				t.Fatal(role)
+			}
+			return err
+		}},
 		{name: "update role", steps: append([]step{roleRows(rrow(roleID, "shipping", nil))}, updateRole(roleID)...), call: func(s *Store, p auth.Principal) error {
 			return s.UpdateRole(t.Context(), p, roleID, "Changed", "description")
 		}},
@@ -595,5 +602,26 @@ func TestPersistedFieldKeysRemainIndependentGrants(t *testing.T) {
 		if yes != (len(grants) == 2 && grants[1] == "employees.salary:read") {
 			t.Fatal("implicit field authority", grants, yes)
 		}
+	}
+}
+
+func TestDeleteUnusedRoleProtectsAssignments(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		children step
+		users    int
+	}{
+		{"assigned account", roleRows(), 1},
+		{"child role", roleRows(rrow(parentID, "child", roleID.String())), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, m, p := testStore(t)
+			m.ExpectBegin()
+			script := append(adminPrefix(uuid.Nil), roleRows(rrow(roleID, "shipping", nil)), tc.children, count("gomnium_rbac_user_roles", tc.users))
+			expect(m, script, -1)
+			m.ExpectRollback()
+			want(t, s.DeleteUnusedRole(t.Context(), p, roleID), rbac.ErrConflict)
+			must(t, m.ExpectationsWereMet())
+		})
 	}
 }

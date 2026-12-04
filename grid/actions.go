@@ -19,6 +19,9 @@ func (g *Grid) configureActions(actions []Action) error {
 			return invalid("duplicate/invalid action ID or placement")
 		}
 		seen[a.ID] = true
+		if a.ViewRoute != "" && (len(a.ViewRoute) > 128 || !keyPattern.MatchString(a.ViewRoute)) {
+			return invalid("invalid action view route")
+		}
 		if a.ID == "create" && a.Placement != Toolbar || slices.Contains([]string{"details", "edit", "delete"}, a.ID) && a.Placement != RowPlacement {
 			return invalid("standard action placement")
 		}
@@ -133,7 +136,7 @@ func (g *Grid) actionDescriptors(ctx context.Context, p auth.Principal, rowKey b
 		if !avail.Enabled && a.HideUnavailable {
 			continue
 		}
-		d := ActionDescriptor{ID: a.ID, LabelKey: a.LabelKey, Icon: a.Icon, Placement: a.Placement, Route: a.Route, Enabled: avail.Enabled, Confirm: a.Confirm, Emphasis: a.Emphasis, Export: a.Export}
+		d := ActionDescriptor{ViewRoute: a.ViewRoute, ID: a.ID, LabelKey: a.LabelKey, Icon: a.Icon, Placement: a.Placement, Route: a.Route, Enabled: avail.Enabled, Confirm: a.Confirm, Emphasis: a.Emphasis, Export: a.Export}
 		if !d.Enabled {
 			d.ReasonKey = a.reason(avail.ReasonKey)
 		}

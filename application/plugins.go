@@ -3,8 +3,13 @@ package application
 
 import (
 	"fmt"
+	"github.com/gomnium/gomnium/auth/rbac"
+	"github.com/gomnium/gomnium/locale"
+	"github.com/gomnium/gomnium/router"
+	"maps"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Entry identifies a plugin and the contract shared by its backend and frontend.
@@ -15,16 +20,59 @@ type Entry struct {
 
 // Plugin mounts its routes first. The optional finish callback runs after all
 // mounts, so controller bindings may freeze routing and validate references.
+type Page struct {
+	MenuSection    string        `json:"-"`
+	MenuSectionKey string        `json:"-"`
+	MenuTitleKey   string        `json:"-"`
+	MenuIcon       string        `json:"-"`
+	MenuPosition   int           `json:"-"`
+	GridResource   *GridResource `json:"gridResource,omitempty"`
+	CustomTitle    bool          `json:"customTitle,omitempty"`
+	Path           string        `json:"path,omitempty"`
+	Component      string        `json:"component,omitempty"`
+	Grant          string        `json:"grant,omitempty"`
+	Builtin        bool          `json:"builtin,omitempty"`
+	ID             string        `json:"id"`
+	Title          string        `json:"title"`
+	Permission     string        `json:"permission"`
+	Grid           string        `json:"grid,omitempty"`
+}
+
 type Plugin struct {
+	ApplicationOwned bool
+	Permissions      map[string]string // Permission key to description contributed by the plugin.
+	Pages            []Page
 	Entry
 	AnyPermission []string
 	// ActionPermissions are projected to compatible clients for actions inside
 	// a visible application. They do not make the application visible.
 	ActionPermissions []string
+	ImportLocales     func(*locale.State) error
 	Mount             func() (finish func() error, err error)
 }
 
-type Registry struct{ enabled []Plugin }
+// StandalonePages is the catalog namespace for browser pages without a plugin.
+const StandalonePages = "_frontend"
+
+type Registry struct {
+	enabled    []Plugin
+	components []Page
+	gridPages  []Page
+}
+
+// SetFrontendComponents registers bundled views before mounting the application.
+func (r *Registry) SetFrontendComponents(ids []string) error {
+	pages := make([]Page, 0, len(ids))
+	slices.Sort(ids)
+	for i, id := range ids {
+		if !validID.MatchString(id) || (i > 0 && ids[i-1] == id) {
+			return fmt.Errorf("invalid frontend component %q", id)
+		}
+		pages = append(pages, Page{ID: id, Title: id})
+	}
+	r.components = pages
+	return nil
+}
 
 var validID = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
@@ -38,6 +86,20 @@ func New(enabled []string, installed ...Plugin) (*Registry, error) {
 		}
 		if _, ok := byID[p.ID]; ok {
 			return nil, fmt.Errorf("duplicate installed plugin %q", p.ID)
+		}
+		p.Permissions = maps.Clone(p.Permissions)
+		for key, description := range p.Permissions {
+			if rbac.ValidatePermission(key) != nil || strings.TrimSpace(description) == "" || rbac.ValidateDescription(description) != nil {
+				return nil, fmt.Errorf("invalid permission definition %q", key)
+			}
+		}
+		p.Pages = slices.Clone(p.Pages)
+		seenPages := map[string]bool{}
+		for _, page := range p.Pages {
+			if page.ID == "" || page.Title == "" || seenPages[page.ID] || rbac.ValidatePermission(page.Permission) != nil {
+				return nil, fmt.Errorf("invalid page %q in %s", page.ID, p.ID)
+			}
+			seenPages[page.ID] = true
 		}
 		p.AnyPermission = slices.Clone(p.AnyPermission)
 		p.ActionPermissions = slices.Clone(p.ActionPermissions)
@@ -56,14 +118,28 @@ func New(enabled []string, installed ...Plugin) (*Registry, error) {
 }
 
 // Mount is called once on a new host. A failed setup must discard the host.
-func (r *Registry) Mount() error {
+func (r *Registry) Mount() error { return r.MountWithRouter(nil) }
+
+// MountWithRouter records the owning plugin on endpoints added during mount and finish.
+func (r *Registry) MountWithRouter(rt *router.Router) error {
+	run := func(id string, register func() error) error {
+		if rt == nil {
+			return register()
+		}
+		return rt.RegisterForApplication(id, register)
+	}
 	type pending struct {
 		id     string
 		finish func() error
 	}
 	var finishes []pending
 	for _, p := range r.enabled {
-		finish, err := p.Mount()
+		var finish func() error
+		err := run(p.ID, func() error {
+			var err error
+			finish, err = p.Mount()
+			return err
+		})
 		if err != nil {
 			return fmt.Errorf("mount plugin %s: %w", p.ID, err)
 		}
@@ -72,17 +148,37 @@ func (r *Registry) Mount() error {
 		}
 	}
 	for _, p := range finishes {
-		if err := p.finish(); err != nil {
+		if err := run(p.id, p.finish); err != nil {
 			return fmt.Errorf("finish plugin %s: %w", p.id, err)
 		}
 	}
+	if rt != nil {
+		r.gridPages = standardGridPages(rt.Routes())
+	}
 	return nil
+}
+
+// ApplicationModules lists enabled drawers provided by the host application.
+func (r *Registry) ApplicationModules() []string {
+	var ids []string
+	for _, p := range r.enabled {
+		if p.ApplicationOwned {
+			ids = append(ids, p.ID)
+		}
+	}
+	return ids
 }
 
 // Permissions returns the permission keys needed to project the rail.
 func (r *Registry) Permissions() []string {
 	var keys []string
 	for _, p := range r.enabled {
+		for key := range p.Permissions {
+			keys = append(keys, key)
+		}
+		for _, page := range p.Pages {
+			keys = append(keys, page.Permission)
+		}
 		keys = append(keys, p.AnyPermission...)
 		keys = append(keys, p.ActionPermissions...)
 	}
@@ -94,9 +190,57 @@ func (r *Registry) Permissions() []string {
 func (r *Registry) Visible(granted []string) []Entry {
 	entries := []Entry{}
 	for _, p := range r.enabled {
-		if len(p.AnyPermission) == 0 || slices.ContainsFunc(p.AnyPermission, func(k string) bool { return slices.Contains(granted, k) }) {
+		if slices.ContainsFunc(p.Pages, func(page Page) bool { return slices.Contains(granted, page.Permission) }) || len(p.AnyPermission) == 0 || slices.ContainsFunc(p.AnyPermission, func(k string) bool { return slices.Contains(granted, k) }) {
 			entries = append(entries, p.Entry)
 		}
 	}
 	return entries
+}
+
+// PermissionDefinitions returns the definitions contributed by enabled plugins.
+func (r *Registry) PermissionDefinitions() (map[string]string, error) {
+	out := map[string]string{}
+	for _, p := range r.enabled {
+		for key, description := range p.Permissions {
+			if existing, ok := out[key]; ok && existing != description {
+				return nil, fmt.Errorf("conflicting descriptions for %q", key)
+			}
+			out[key] = description
+		}
+	}
+	return out, nil
+}
+
+// Pages lists the declared frontend routes of enabled plugins.
+func (r *Registry) Pages() map[string][]Page {
+	out := map[string][]Page{}
+	if len(r.components)+len(r.gridPages) > 0 {
+		out[StandalonePages] = append(slices.Clone(r.components), r.gridPages...)
+	}
+	for _, p := range r.enabled {
+		if len(p.Pages) > 0 {
+			out[p.ID] = slices.Clone(p.Pages)
+		}
+	}
+	return out
+}
+func (r *Registry) VisiblePages(granted []string) map[string][]Page {
+	out := r.Pages()
+	delete(out, StandalonePages)
+	for id, pages := range out {
+		out[id] = slices.DeleteFunc(pages, func(page Page) bool { return !slices.Contains(granted, page.Permission) })
+	}
+	return out
+}
+
+// ImportLocales contributes the bundled languages of enabled plugins to the startup catalog.
+func (r *Registry) ImportLocales(state *locale.State) error {
+	for _, p := range r.enabled {
+		if p.ImportLocales != nil {
+			if err := p.ImportLocales(state); err != nil {
+				return fmt.Errorf("plugin %s locales: %w", p.ID, err)
+			}
+		}
+	}
+	return nil
 }

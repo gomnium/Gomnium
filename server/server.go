@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/gomnium/gomnium/application"
 	"github.com/gomnium/gomnium/auth/middleware/authentication"
 	"github.com/gomnium/gomnium/cache"
 	"github.com/gomnium/gomnium/controller"
@@ -124,6 +125,8 @@ type Options struct {
 // concurrently with serving. Infrastructure accessors return borrowed references.
 type Server struct {
 	localeMetadata    locale.Metadata
+	fieldRequirements grid.RequirementResolver
+	applications      *application.Registry
 	installedGrids    []*grid.Grid
 	c                 Config
 	o                 Options
@@ -250,11 +253,53 @@ func (s *Server) RegisterLocaleMetadata(items ...locale.Descriptor) error {
 }
 func (s *Server) LocaleDescriptors() []locale.Descriptor { return s.localeMetadata.Descriptors() }
 
+// SetApplications attaches the enabled catalog before route assembly.
+func (s *Server) SetApplications(r *application.Registry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.applications = r
+}
+func (s *Server) ApplicationPermissionDefinitions() (map[string]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.applications == nil {
+		return nil, nil
+	}
+	return s.applications.PermissionDefinitions()
+}
+func (s *Server) ApplicationModules() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.applications == nil {
+		return nil
+	}
+	return s.applications.ApplicationModules()
+}
+func (s *Server) ApplicationPages() map[string][]application.Page {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.applications == nil {
+		return nil
+	}
+	return s.applications.Pages()
+}
+
 // RegisterGrid records an installed grid during route assembly for administrative inspection.
 func (s *Server) RegisterGrid(g *grid.Grid) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	g.SetRequirementResolver(s.fieldRequirements)
 	s.installedGrids = append(s.installedGrids, g)
+}
+
+// SetFieldRequirements installs the application resolver during route assembly.
+func (s *Server) SetFieldRequirements(resolve grid.RequirementResolver) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fieldRequirements = resolve
+	for _, g := range s.installedGrids {
+		g.SetRequirementResolver(resolve)
+	}
 }
 func (s *Server) GridPermissionMappings() []grid.PermissionMapping {
 	s.mu.Lock()
@@ -532,4 +577,16 @@ func closeListener(l net.Listener) error {
 		return nil
 	}
 	return err
+}
+
+// GridReviewFields returns the registered schema independently of any user's grants.
+func (s *Server) GridReviewFields() map[string][]grid.ReviewField {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	result := map[string][]grid.ReviewField{}
+	for _, g := range s.installedGrids {
+		id, fields := g.ReviewFields()
+		result[id] = fields
+	}
+	return result
 }

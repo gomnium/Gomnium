@@ -62,3 +62,26 @@ func TestMountErrorsAbortStartup(t *testing.T) {
 		}
 	}
 }
+
+func TestFrontendOnlyPagesUseRegisteredGrant(t *testing.T) {
+	p := Plugin{Entry: Entry{"tools", 1}, Pages: []Page{{ID: "calculator", Title: "Calculator", Permission: "tools:calculator"}}, Permissions: map[string]string{"tools:calculator": "Open the calculator."}, Mount: func() (func() error, error) { return nil, nil }}
+	r, err := New([]string{"tools"}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.VisiblePages(nil)["tools"]) != 0 {
+		t.Fatal("ungranted page visible")
+	}
+	pages := r.VisiblePages([]string{"tools:calculator"})
+	if len(pages["tools"]) != 1 || pages["tools"][0].Grid != "" {
+		t.Fatal(pages)
+	}
+	pages["tools"][0].ID = "mutated"
+	if r.Pages()["tools"][0].ID != "calculator" {
+		t.Fatal("session mutated installed catalog")
+	}
+	definitions, err := r.PermissionDefinitions()
+	if err != nil || definitions["tools:calculator"] != "Open the calculator." {
+		t.Fatal(definitions, err)
+	}
+}
