@@ -239,7 +239,7 @@ func TestGenerationFailuresPreserveCompleteSet(t *testing.T) {
 	}
 }
 func TestPublicationRollbackAndOwnership(t *testing.T) {
-	dir := t.TempDir()
+	dir := physicalTempDir(t)
 	a, b := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
 	put(t, a, "old a")
 	put(t, b, "old b")
@@ -296,7 +296,7 @@ func TestPublicationRollbackAndOwnership(t *testing.T) {
 }
 
 func TestPublicationRecoveryAndInvalidTargets(t *testing.T) {
-	dir := t.TempDir()
+	dir := physicalTempDir(t)
 	a, b := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
 	put(t, a, "old a")
 	put(t, b, "old b")
