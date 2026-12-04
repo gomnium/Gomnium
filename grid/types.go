@@ -123,45 +123,48 @@ type Choice struct {
 }
 
 type Field struct {
-	Exposure        orm.Exposure    `json:"exposure,omitempty"`
-	JSONType        string          `json:"jsonType,omitempty"`
-	Choices         []Choice        `json:"choices,omitempty"`
-	MinSelections   *int            `json:"minSelections,omitempty"`
-	MaxSelections   *int            `json:"maxSelections,omitempty"`
-	ID              string          `json:"id"`
-	Type            Type            `json:"type"`
-	Label           string          `json:"label,omitempty"`
-	LabelKey        string          `json:"labelKey,omitempty"`
-	Description     string          `json:"description,omitempty"`
-	DescriptionKey  string          `json:"descriptionKey,omitempty"`
-	Nullable        bool            `json:"nullable"`
-	Required        bool            `json:"required,omitempty"`
-	ReadOnly        bool            `json:"readOnly,omitempty"`
-	Primary         bool            `json:"primary,omitempty"`
-	Unique          bool            `json:"unique,omitempty"`
-	Default         json.RawMessage `json:"default,omitempty"`
-	Min             string          `json:"min,omitempty"`
-	Max             string          `json:"max,omitempty"`
-	MinLength       *int            `json:"minLength,omitempty"`
-	MaxLength       *int            `json:"maxLength,omitempty"`
-	Pattern         string          `json:"pattern,omitempty"`
-	Precision       int             `json:"precision,omitempty"`
-	Scale           int             `json:"scale,omitempty"`
-	Values          []string        `json:"values,omitempty"`
-	Sortable        bool            `json:"sortable"`
-	SortDirections  []Direction     `json:"sortDirections,omitempty"`
-	NullOrders      []string        `json:"nullOrders,omitempty"`
-	DefaultSort     *DefaultSort    `json:"defaultSort,omitempty"`
-	ShowQuickFilter bool            `json:"showQuickFilter,omitempty"`
-	Filterable      bool            `json:"filterable"`
-	FilterOperators []Operator      `json:"filterOperators,omitempty"`
-	Searchable      bool            `json:"searchable,omitempty"`
-	Visible         bool            `json:"visible"`
-	Views           Views           `json:"views"`
-	Position        int             `json:"position"`
-	Width           string          `json:"width,omitempty"`
-	Component       string          `json:"component,omitempty"`
-	Relation        *Relationship   `json:"relation,omitempty"`
+	Exposure       orm.Exposure    `json:"exposure,omitempty"`
+	JSONType       string          `json:"jsonType,omitempty"`
+	Choices        []Choice        `json:"choices,omitempty"`
+	MinSelections  *int            `json:"minSelections,omitempty"`
+	MaxSelections  *int            `json:"maxSelections,omitempty"`
+	ID             string          `json:"id"`
+	Type           Type            `json:"type"`
+	Label          string          `json:"label,omitempty"`
+	LabelKey       string          `json:"labelKey,omitempty"`
+	Description    string          `json:"description,omitempty"`
+	DescriptionKey string          `json:"descriptionKey,omitempty"`
+	Nullable       bool            `json:"nullable"`
+	RoleRequired   Requirement     `json:"roleRequired,omitzero"`
+	Required       bool            `json:"required,omitempty"`
+	ReadOnly       bool            `json:"readOnly,omitempty"`
+	Primary        bool            `json:"primary,omitempty"`
+	Unique         bool            `json:"unique,omitempty"`
+	Default        json.RawMessage `json:"default,omitempty"`
+	Min            string          `json:"min,omitempty"`
+	Max            string          `json:"max,omitempty"`
+	MinLength      *int            `json:"minLength,omitempty"`
+	MaxLength      *int            `json:"maxLength,omitempty"`
+	Pattern        string          `json:"pattern,omitempty"`
+	Precision      int             `json:"precision,omitempty"`
+	Scale          int             `json:"scale,omitempty"`
+	Values         []string        `json:"values,omitempty"`
+	Sortable       bool            `json:"sortable"`
+	SortDirections []Direction     `json:"sortDirections,omitempty"`
+	NullOrders     []string        `json:"nullOrders,omitempty"`
+	DefaultSort    *DefaultSort    `json:"defaultSort,omitempty"`
+
+	ConfirmDateFilter bool          `json:"confirmDateFilter,omitempty"`
+	ShowQuickFilter   bool          `json:"showQuickFilter,omitempty"`
+	Filterable        bool          `json:"filterable"`
+	FilterOperators   []Operator    `json:"filterOperators,omitempty"`
+	Searchable        bool          `json:"searchable,omitempty"`
+	Visible           bool          `json:"visible"`
+	Views             Views         `json:"views"`
+	Position          int           `json:"position"`
+	Width             string        `json:"width,omitempty"`
+	Component         string        `json:"component,omitempty"`
+	Relation          *Relationship `json:"relation,omitempty"`
 }
 type Description struct {
 	// StableOrder is a server-defined unique tuple, independent of client sorting.
@@ -240,6 +243,7 @@ type Page struct {
 }
 type Presentation struct {
 	StripedRows               bool   `json:"stripedRows,omitempty"`
+	PersistentQuickFilter     bool   `json:"persistentQuickFilter,omitempty"`
 	QuickFiltersAlwaysVisible bool   `json:"quickFiltersAlwaysVisible,omitempty"`
 	ID                        string `json:"id"`
 	Title                     string `json:"title,omitempty"`
@@ -281,7 +285,9 @@ type Schema struct {
 // defaults. Hidden table fields lose default search/filter/client-sort eligibility. Explicit
 // source-supported opt-ins still require independent permissions.
 type FieldOptions struct {
-	// ShowQuickFilter keeps this column filter visible when other filters are collapsed.
+	// ConfirmDateFilter asks clients to wait for Apply on date and datetime ranges.
+	ConfirmDateFilter bool
+	// Deprecated: individual columns no longer open filters independently.
 	ShowQuickFilter bool
 	Values          []string
 
@@ -302,7 +308,10 @@ func Position(v int) *int { return &v }
 // Config is cloned by New. All behavior is immutable afterwards. Policy and
 // callbacks remain trusted application dependencies and must be race-safe.
 type Config struct {
-	StripedRows bool
+	RequiredInputs []string // Fields whose write handler enforces role requirements.
+	StripedRows    bool
+	// PersistentQuickFilter restores column filters when returning to this view.
+	PersistentQuickFilter bool
 	// QuickFiltersAlwaysVisible keeps supported column filters open in clients.
 	QuickFiltersAlwaysVisible bool
 	// RowActionsPosition optionally places the action column on the left or right (default).
@@ -338,6 +347,7 @@ type Availability struct {
 	ReasonKey string `json:"reasonKey,omitempty"`
 }
 type ActionDescriptor struct {
+	ViewRoute string    `json:"viewRoute,omitempty"`
 	ID        string    `json:"id"`
 	LabelKey  string    `json:"labelKey,omitempty"`
 	Icon      string    `json:"icon,omitempty"`
@@ -354,6 +364,8 @@ type ActionDescriptor struct {
 // finalized binding when executable. Permanently disabled descriptors may omit
 // all execution configuration. Disabled/hide never authorizes a Controller route.
 type Action struct {
+	// ViewRoute optionally names a host UI destination for this action.
+	ViewRoute string
 	// ControllerID defaults to Config.ControllerID (itself defaulting to Grid ID).
 	// AliasFor deliberately names a different authored Controller action ID.
 	ControllerID, AliasFor string
@@ -377,9 +389,18 @@ type Action struct {
 // target Grid. Target value/label fields require independent Read permission;
 // table visibility is not required. Search requires an explicit filter capability; no templates or arbitrary nested paths are evaluated.
 type RelationOptions struct {
+	// Assignment describes the owning form's relation picker for field reviews.
+	// An options lookup alone does not make an association writable.
+	Assignment             *RelationAssignment
 	Field                  string
 	Target                 *Grid
 	ValueField, LabelField string
 	Binding                *controller.BoundAction
 	Route                  string
+}
+
+// RelationAssignment describes an existing mutation input on the owning record.
+type RelationAssignment struct {
+	Input          string
+	Create, Update bool
 }

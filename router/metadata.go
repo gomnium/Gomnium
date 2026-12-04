@@ -2,6 +2,8 @@ package router
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"slices"
 	"sync/atomic"
@@ -23,17 +25,57 @@ const (
 // Pattern is the complete path (without method), retaining subtree semantics.
 // Group is the complete group prefix. Version is inherited, optionally replaced.
 type Route struct {
-	Method      string
-	Pattern     string
-	Name        string
-	Description string
-	Access      AccessPolicy
-	Group       string
-	Version     string
-	Tags        []string
+	Provider          string `json:",omitempty"` // ID of the application that registered this endpoint.
+	permissionPattern string
+	Wildcard          string `json:",omitempty"`
+	Operation         string `json:",omitempty"`
+	Grid              string // Optional owning grid for role administration.
+	Field             string // Optional field modified by this endpoint.
+	Method            string
+	Pattern           string
+	Name              string
+	Controller        string
+	Description       string
+	Access            AccessPolicy
+	Group             string
+	Version           string
+	Permissions       []string // All declared RBAC prerequisites for this endpoint.
+	Tags              []string
 }
 
-func cloneRoute(r Route) Route { r.Tags = slices.Clone(r.Tags); return r }
+// EndpointPermission identifies a secure registration, including unnamed routes.
+// Use the registered pattern so path parameters never become individual grants.
+func (r Route) EndpointPermission() string {
+	if r.Access != Secure {
+		return ""
+	}
+	pattern := r.Pattern
+	if r.permissionPattern != "" {
+		pattern = r.permissionPattern
+	}
+	sum := sha256.Sum256([]byte(r.Method + " " + pattern))
+	return "endpoint:r" + hex.EncodeToString(sum[:24])
+}
+func cloneRoute(r Route) Route {
+	r.Permissions = slices.Clone(r.Permissions)
+	r.Tags = slices.Clone(r.Tags)
+	return r
+}
+
+// RegisterForApplication scopes synchronous startup registrations to their owning plugin.
+// The host mounts plugins serially, before serving requests.
+func (r *Router) RegisterForApplication(id string, register func() error) error {
+	r.mu.Lock()
+	previous := r.applicationProvider
+	r.applicationProvider = id
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.applicationProvider = previous
+		r.mu.Unlock()
+	}()
+	return register()
+}
 
 // Routes returns registration-order copies, before or after finalization.
 func (r *Router) Routes() []Route {

@@ -23,9 +23,11 @@ var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$`)
 // Grid owns immutable configuration, never source/client lifetime. Sources,
 // policies and callbacks may be shared but must be safe for concurrent use.
 type Grid struct {
-	controllerID string
-	identity     *Identity
-	stableOrder  []Sort
+	requiredInputs      map[string]bool
+	resolveRequirements RequirementResolver
+	controllerID        string
+	identity            *Identity
+	stableOrder         []Sort
 
 	presentation Presentation
 	fields       []Field
@@ -161,7 +163,7 @@ func New(c Config, s Source) (*Grid, error) {
 	if c.DescriptionKey == "" {
 		c.DescriptionKey = d.DescriptionKey
 	}
-	g.presentation = Presentation{StripedRows: c.StripedRows, QuickFiltersAlwaysVisible: c.QuickFiltersAlwaysVisible && !c.DisableFiltering && !c.DisableAdvancedFilter, RowActionsPosition: c.RowActionsPosition, ID: c.ID, Title: c.Title, TitleKey: c.TitleKey, Subtitle: c.Subtitle, SubtitleKey: c.SubtitleKey, Description: c.Description, DescriptionKey: c.DescriptionKey, Help: c.Help, HelpKey: c.HelpKey, EmptyKey: c.EmptyKey, ShowTitle: !c.HideTitle, ShowDescription: !c.HideDescription, RowSelection: c.RowSelection, RowActions: !c.DisableRowActions, Pagination: !c.DisablePagination, Filtering: !c.DisableFiltering, AdvancedFilter: !c.DisableFiltering && !c.DisableAdvancedFilter, QuickSearch: !c.DisableFiltering && !c.DisableQuickSearch, PageSize: c.PageSize, AllowedPageSizes: c.AllowedPageSizes, MaxPageSize: c.MaxPageSize, Count: count}
+	g.presentation = Presentation{PersistentQuickFilter: c.PersistentQuickFilter && !c.DisableFiltering && !c.DisableAdvancedFilter, StripedRows: c.StripedRows, QuickFiltersAlwaysVisible: c.QuickFiltersAlwaysVisible && !c.DisableFiltering && !c.DisableAdvancedFilter, RowActionsPosition: c.RowActionsPosition, ID: c.ID, Title: c.Title, TitleKey: c.TitleKey, Subtitle: c.Subtitle, SubtitleKey: c.SubtitleKey, Description: c.Description, DescriptionKey: c.DescriptionKey, Help: c.Help, HelpKey: c.HelpKey, EmptyKey: c.EmptyKey, ShowTitle: !c.HideTitle, ShowDescription: !c.HideDescription, RowSelection: c.RowSelection, RowActions: !c.DisableRowActions, Pagination: !c.DisablePagination, Filtering: !c.DisableFiltering, AdvancedFilter: !c.DisableFiltering && !c.DisableAdvancedFilter, QuickSearch: !c.DisableFiltering && !c.DisableQuickSearch, PageSize: c.PageSize, AllowedPageSizes: c.AllowedPageSizes, MaxPageSize: c.MaxPageSize, Count: count}
 	if c.ControllerID == "" {
 		c.ControllerID = c.ID
 	}
@@ -315,6 +317,9 @@ func New(c Config, s Source) (*Grid, error) {
 			f.Filterable = *o.Filterable
 			explicitFilter[f.ID] = *o.Filterable
 		}
+		if o.ConfirmDateFilter {
+			f.ConfirmDateFilter = true
+		}
 		if o.Operators != nil {
 			for _, op := range o.Operators {
 				if !slices.Contains(f.FilterOperators, op) {
@@ -334,7 +339,6 @@ func New(c Config, s Source) (*Grid, error) {
 			f.Views = *o.Views
 		}
 		f.Visible = f.Views.Table
-		f.ShowQuickFilter = f.ShowQuickFilter || o.ShowQuickFilter
 		if o.DefaultSort != nil {
 			v := *o.DefaultSort
 			f.DefaultSort = &v
@@ -464,6 +468,13 @@ func New(c Config, s Source) (*Grid, error) {
 	}
 	if err = g.configureLocale(c); err != nil {
 		return nil, err
+	}
+	g.requiredInputs = make(map[string]bool, len(c.RequiredInputs))
+	for _, id := range c.RequiredInputs {
+		if _, ok := g.byID[id]; !ok {
+			return nil, invalid("unknown required input " + id)
+		}
+		g.requiredInputs[id] = true
 	}
 	return g, nil
 }

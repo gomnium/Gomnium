@@ -54,8 +54,13 @@ func (s *Store) allow(ctx context.Context, p auth.Principal, keys ...string) err
 	}
 	return nil
 }
+
+// ManagementPermissions are the prerequisites for mutating service accounts.
+func (s *Store) ManagementPermissions() []string {
+	return []string{apikey.ManagePermission, s.management}
+}
 func (s *Store) manage(ctx context.Context, p auth.Principal) error {
-	return s.allow(ctx, p, apikey.ManagePermission, s.management)
+	return s.allow(ctx, p, s.ManagementPermissions()...)
 }
 
 func (s *Store) Create(ctx context.Context, actor auth.Principal, input apikey.Create) (apikey.Issued, error) {
@@ -134,6 +139,46 @@ func (s *Store) RotateWithExpiry(ctx context.Context, actor auth.Principal, id u
 	}
 	return apikey.Issued{ID: id, Token: token}, nil
 }
+
+// Delete removes a provisioned service identity and its dependent data atomically.
+func (s *Store) Delete(ctx context.Context, actor auth.Principal, id uuid.UUID) error {
+	if err := s.manage(ctx, actor); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return pg.SafeError(err)
+	}
+	defer tx.Rollback()
+	var identity uuid.UUID
+	err = tx.QueryRowContext(ctx, "SELECT identity_id FROM public.gomnium_auth_api_accounts WHERE user_id=$1 FOR UPDATE", id).Scan(&identity)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apikey.ErrNotFound
+	}
+	if err != nil {
+		return pg.SafeError(err)
+	}
+	for _, statement := range []string{
+		"DELETE FROM public.gomnium_auth_api_usage WHERE user_id=$1",
+		"DELETE FROM public.gomnium_auth_authentications WHERE user_id=$1",
+		"DELETE FROM public.gomnium_rbac_user_roles WHERE user_id=$1",
+		"DELETE FROM public.gomnium_auth_api_accounts WHERE user_id=$1",
+	} {
+		if _, err = tx.ExecContext(ctx, statement, id); err != nil {
+			return pg.SafeError(err)
+		}
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM public.gomnium_auth_identities WHERE id=$1 AND user_id=$2 AND provider=$3 AND issuer=$4", identity, id, apikey.Provider, apikey.Issuer)
+	if err = affected(result, err); err != nil {
+		return err
+	}
+	result, err = tx.ExecContext(ctx, "DELETE FROM public.gomnium_auth_users WHERE id=$1", id)
+	if err = affected(result, err); err != nil {
+		return err
+	}
+	return pg.SafeError(tx.Commit())
+}
+
 func (s *Store) Revoke(ctx context.Context, actor auth.Principal, id uuid.UUID) error {
 	if err := s.manage(ctx, actor); err != nil {
 		return err

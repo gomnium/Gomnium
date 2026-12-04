@@ -24,9 +24,11 @@ var (
 // Definition is a flattened method/path/handler registration. Providers must not
 // mutate or retain the input slice. Handler already enforces Gomnium policies.
 type Definition struct {
-	Method  string
-	Pattern string
-	Handler http.Handler
+	// MultiMethod delegates method selection to a framework operation dispatcher.
+	MultiMethod bool
+	Method      string
+	Pattern     string
+	Handler     http.Handler
 }
 
 // Provider compiles definitions atomically into a fresh concurrent HTTP handler.
@@ -61,19 +63,20 @@ func Providers() []string { return providers.Names() }
 // handlers, middleware, guards and filesystems must themselves be safe to share.
 // There is no default router, listener or lifecycle resource owned by Router.
 type Router struct {
-	root         *Group
-	matched      []Middleware
-	mu           sync.Mutex
-	provider     Provider
-	routes       []registration
-	names        map[string]int
-	patterns     map[string]int
-	guard        Guard
-	notFound     http.Handler
-	spa          *spaFallback
-	errorHandler ErrorHandler
-	attempt      *compilation
-	handler      http.Handler
+	applicationProvider string // Active during synchronous application registration.
+	root                *Group
+	matched             []Middleware
+	mu                  sync.Mutex
+	provider            Provider
+	routes              []registration
+	names               map[string]int
+	patterns            map[string]int
+	guard               Guard
+	notFound            http.Handler
+	spa                 *spaFallback
+	errorHandler        ErrorHandler
+	attempt             *compilation
+	handler             http.Handler
 }
 
 type compilation struct {
@@ -231,8 +234,9 @@ func (r *Router) Finalize() (http.Handler, error) {
 		close(a.done)
 	}()
 	preflight := false
-	defs := make([]Definition, len(specs))
-	for i, s := range specs {
+	defs := make([]Definition, 0, len(specs))
+	wildcards := map[string]*operationRoutes{}
+	for _, s := range specs {
 		if s.info.Access == Secure && isNil(guard) {
 			a.err = fmt.Errorf("%w: Secure route requires guard", ErrSecurity)
 			return nil, a.err
@@ -254,7 +258,36 @@ func (r *Router) Finalize() (http.Handler, error) {
 			return nil, err
 		}
 		h = withRoutePolicy(h, s.info, &preflight)
-		defs[i] = Definition{Method: s.info.Method, Pattern: s.info.Pattern, Handler: h}
+		if s.info.Wildcard == "" {
+			defs = append(defs, Definition{Method: s.info.Method, Pattern: s.info.Pattern, Handler: h})
+			continue
+		}
+		ops := wildcards[s.info.Wildcard]
+		if ops == nil {
+			ops = &operationRoutes{pattern: s.info.Wildcard, handlers: map[string]map[string]http.Handler{}}
+			wildcards[s.info.Wildcard] = ops
+			defs = append(defs, Definition{MultiMethod: true, Pattern: s.info.Wildcard, Handler: ops})
+		}
+		if err := ops.add(s.info.Operation, s.info.Method, h); err != nil {
+			a.err = err
+			return nil, err
+		}
+	}
+	for pattern := range wildcards {
+		for _, def := range defs {
+			if def.MultiMethod && def.Pattern == pattern {
+				continue
+			}
+			overlap, err := pathsOverlap(pattern, def.Pattern)
+			if err != nil {
+				a.err = err
+				return nil, err
+			}
+			if overlap {
+				a.err = fmt.Errorf("%w: wildcard %s overlaps %s", ErrConflict, pattern, def.Pattern)
+				return nil, a.err
+			}
+		}
 	}
 	if spa != nil {
 		nf = spa.handler(nf)

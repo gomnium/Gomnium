@@ -23,7 +23,18 @@ type GroupOptions struct {
 // Name is optional; a nonempty name gains the group's dot-separated prefix.
 // Middleware is inside the mandatory Secure guard. Tags append to group tags.
 type RouteOptions struct {
+	// PreviousPattern preserves existing endpoint grants when a secure route moves.
+	// It is relative to the group and is never registered as a URL.
+	PreviousPattern string
+	// Operation groups a named logical binding behind Wildcard (relative to this group).
+	// Its original method/path remains the stable permission identity.
+	Operation   string
+	Wildcard    string
+	Grid        string   // Optional owning grid for role administration.
+	Field       string   // Optional field modified by this endpoint.
+	Permissions []string // Catalog metadata. Use the RBAC adapter to install the matching guard.
 	Name        string
+	Controller  string
 	Description string
 	Access      AccessPolicy
 	Tags        []string
@@ -185,7 +196,27 @@ func (g *Group) Handle(method, path string, h http.Handler, options ...RouteOpti
 		}
 	}
 
-	info := Route{Method: method, Pattern: pattern, Name: name, Description: o.Description, Access: access, Group: g.prefix, Version: g.version, Tags: append(slices.Clone(g.tags), o.Tags...)}
+	wildcard := ""
+	if o.Wildcard != "" || o.Operation != "" {
+		if !parameterName.MatchString(o.Operation) || !strings.HasSuffix(o.Wildcard, "/{grid...}") || validatePath(o.Wildcard, false) != nil || access != Secure {
+			return ErrInvalidRoute
+		}
+		wildcard = joinRoute(g.prefix, o.Wildcard)
+	}
+	info := Route{Provider: r.applicationProvider, Operation: o.Operation, Wildcard: wildcard, Grid: o.Grid, Field: o.Field, Permissions: slices.Clone(o.Permissions), Method: method, Pattern: pattern, Name: name, Controller: o.Controller, Description: o.Description, Access: access, Group: g.prefix, Version: g.version, Tags: append(slices.Clone(g.tags), o.Tags...)}
+	if o.PreviousPattern != "" {
+		if access != Secure || validatePath(o.PreviousPattern, false) != nil {
+			return ErrInvalidRoute
+		}
+		info.permissionPattern = joinRoute(g.prefix, o.PreviousPattern)
+	}
+	if access == Secure {
+		for _, existing := range r.routes {
+			if existing.info.Access == Secure && existing.info.Method == method && (existing.info.permissionPattern != "" || info.permissionPattern != "") && existing.info.EndpointPermission() == info.EndpointPermission() {
+				return fmt.Errorf("%w: duplicate endpoint grant for %s", ErrConflict, pattern)
+			}
+		}
+	}
 	if name != "" {
 		r.names[name] = len(r.routes)
 	}

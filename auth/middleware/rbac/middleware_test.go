@@ -202,3 +202,45 @@ func must(t *testing.T, e error) {
 		t.Fatal(e)
 	}
 }
+
+type endpointPolicy struct{ key string }
+
+func (s *endpointPolicy) Check(_ context.Context, _ auth.Principal, mode policy.Match, keys []string) (bool, error) {
+	return policy.Allows(mode, keys, []policy.Permission{{Key: s.key}}), nil
+}
+func TestEndpointGrantByRegisteredMethodAndPath(t *testing.T) {
+	p, service, _ := fixture.Principal(t)
+	aa, err := authentication.New(service, sessionRecord{p.Session()})
+	must(t, err)
+	store := &endpointPolicy{}
+	authorizer, err := policy.New(store)
+	must(t, err)
+	adapter, err := New(authorizer)
+	must(t, err)
+	r, err := router.New("stdlib", stdlib.Options{})
+	must(t, err)
+	must(t, r.Use(aa.Middleware))
+	must(t, r.SetGuard(adapter.EndpointGuard(aa)))
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
+	for _, method := range []string{"GET", "POST"} {
+		must(t, r.Handle(method, "/api/auth/testing", handler, router.RouteOptions{Access: router.Secure}))
+	}
+	h, err := r.Finalize()
+	must(t, err)
+	expect := func(method string, expected int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, "/api/auth/testing", nil))
+		if w.Code != expected {
+			t.Fatalf("%s: %d want %d", method, w.Code, expected)
+		}
+	}
+	expect("POST", 403)
+	route, err := r.RouteByPattern("POST", "/api/auth/testing")
+	must(t, err)
+	store.key = route.EndpointPermission()
+	expect("POST", 204)
+	expect("GET", 403)
+	store.key = ""
+	expect("POST", 403)
+}

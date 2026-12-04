@@ -64,10 +64,14 @@ func register(mux *http.ServeMux, route router.Definition) (err error) {
 			err = fmt.Errorf("%w: %s %s: %v", cause, route.Method, route.Pattern, p)
 		}
 	}()
-	if route.Method == "" {
+	if route.Method == "" && !route.MultiMethod {
 		return fmt.Errorf("%w: method required", router.ErrInvalidRoute)
 	}
-	mux.Handle(route.Method+" "+route.Pattern, route.Handler)
+	if route.MultiMethod {
+		mux.Handle(route.Pattern, route.Handler)
+	} else {
+		mux.Handle(route.Method+" "+route.Pattern, route.Handler)
+	}
 	return nil
 }
 

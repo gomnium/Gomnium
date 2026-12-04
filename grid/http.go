@@ -37,11 +37,31 @@ func HTTPError(err error) error {
 	}
 	return &controller.HTTPError{Status: status, Code: code, Cause: err}
 }
+
+// OperationSchemaAction serves a single view from /schema or /schema/view/{view}.
+func (g *Grid) OperationSchemaAction(c *controller.Context) error {
+	view := View(c.Request.PathValue("view"))
+	if view == "" {
+		view = Table
+	}
+	return g.ViewSchemaAction(c, view)
+}
+
 func (g *Grid) SchemaAction(c *controller.Context) error {
 	c.Writer.Header().Set("Cache-Control", "no-store")
 	s, e := g.Schema(c.Request.Context(), principal(c))
 	if e != nil {
 		return HTTPError(e)
+	}
+	return c.JSON(200, s)
+}
+
+// ViewSchemaAction returns the fields used by one already-authorized view.
+func (g *Grid) ViewSchemaAction(c *controller.Context, view View) error {
+	c.Writer.Header().Set("Cache-Control", "no-store")
+	s, err := g.SchemaForView(c.Request.Context(), principal(c), view)
+	if err != nil {
+		return HTTPError(err)
 	}
 	return c.JSON(200, s)
 }

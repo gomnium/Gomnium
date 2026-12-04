@@ -50,6 +50,7 @@ const (
 	Controller  Origin = "controller"
 	Application Origin = "application"
 	System      Origin = "system"
+	Plugin      Origin = "plugin"
 )
 
 // Descriptor is shared by generated models, future Controllers and applications.
@@ -87,7 +88,7 @@ func (d Descriptor) Validate() error {
 		return ErrInvalid
 	}
 	switch d.Origin {
-	case Model, Controller, Application, System:
+	case Model, Controller, Application, System, Plugin:
 	default:
 		return ErrInvalid
 	}

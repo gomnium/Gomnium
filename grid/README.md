@@ -119,6 +119,7 @@ There is no later builder mutation, finalization race or global Grid cache.
 | `Columns` | all eligible scalar fields | Exact ordered initial table projection; nil preserves defaults |
 | `DisableFiltering` | false | Disables all incoming filtering/search |
 | `DisableAdvancedFilter` | false | Disables explicit filter ASTs |
+| `PersistentQuickFilter` | false | Restore column filter values and reopen the filter row when returning to this view during a session. |
 | `DisableQuickSearch` | false | Quick search remains limited to explicitly searchable text fields |
 | `RowSelection` | false | Selection UI/action placement |
 | `DisableRowActions` | false | Suppresses row-action metadata/callbacks |

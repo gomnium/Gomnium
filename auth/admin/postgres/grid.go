@@ -44,7 +44,7 @@ func accountDescription() grid.Description {
 
 // Grid binds the shared Gomnium Grid to the account projection and the host's actual
 // detail/edit controllers. Each read, sort, filter and action uses the host authorizer.
-func (d *Directory) Grid(authorizer *rbac.Authorizer, size int, detail, edit *controller.BoundAction) (*grid.Grid, error) {
+func (d *Directory) Grid(authorizer *rbac.Authorizer, size int, detail, edit, create *controller.BoundAction) (*grid.Grid, error) {
 	description := accountDescription()
 	source, err := gridpg.NewProjection(d.db, accountProjection, description)
 	if err != nil {
@@ -55,15 +55,17 @@ func (d *Directory) Grid(authorizer *rbac.Authorizer, size int, detail, edit *co
 		mapping[f.ID] = map[grid.Operation]string{grid.Read: admin.ReadPermission, grid.SortPermission: admin.ReadPermission, grid.FilterPermission: admin.ReadPermission}
 	}
 	mapping["editable"] = map[grid.Operation]string{grid.InternalPermission: admin.ProfilePermission}
-	policy, err := grid.NewRBACPolicy(authorizer, admin.ReadPermission, mapping, map[string]string{"details": admin.ReadPermission, "edit": admin.ProfilePermission})
+	policy, err := grid.NewRBACPolicy(authorizer, admin.ReadPermission, mapping, map[string]string{"create": admin.CreatePermission, "details": admin.ReadPermission, "edit": admin.ProfilePermission})
 	if err != nil {
 		return nil, err
 	}
-	return grid.New(grid.Config{ID: "accounts", TitleKey: "admin.users", ExternalText: true, DisableQuickSearch: true, PageSize: size,
+	return grid.New(grid.Config{ID: "accounts", TitleKey: "admin.users", ExternalText: true, PersistentQuickFilter: true, DisableQuickSearch: true, PageSize: size,
 		Policy: policy, Identity: &grid.Identity{Resolve: func(_ context.Context, _ auth.Principal, r grid.Row) (string, error) { return r["id"].(string), nil }},
 		Columns: []string{"name", "email", "status", "created", "authenticated", "sessions"},
-		Fields:  []grid.FieldOptions{{ID: "name", ShowQuickFilter: true, DefaultSort: &grid.DefaultSort{Direction: grid.Asc, Priority: 1}}},
+		Fields:  []grid.FieldOptions{{ID: "name", DefaultSort: &grid.DefaultSort{Direction: grid.Asc, Priority: 1}}},
 		Actions: []grid.Action{
+			{ID: "create", LabelKey: "admin.create", Placement: grid.Toolbar, Enabled: true, Binding: create, Route: "accounts.create"},
+
 			{ID: "details", LabelKey: "actions.details", Placement: grid.RowPlacement, Enabled: true, Binding: detail, Route: "accounts.details"},
 			{ID: "edit", LabelKey: "actions.edit", Placement: grid.RowPlacement, Enabled: true, Binding: edit, Route: "accounts.edit", Fields: []string{"editable"}, HideUnavailable: true,
 				CanExecute: func(_ context.Context, _ auth.Principal, _ string, row grid.Row) (grid.Availability, error) {

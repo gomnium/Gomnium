@@ -12,6 +12,57 @@ import (
 	"github.com/gomnium/gomnium/auth"
 )
 
+// Requirement is additional to the model constraint and independent for each write.
+type Requirement struct {
+	Create bool `json:"create,omitempty"`
+	Update bool `json:"update,omitempty"`
+}
+type RequirementResolver func(context.Context, auth.Principal, string, []ReviewField) (map[string]Requirement, error)
+
+// SetRequirementResolver is called during startup, before serving requests.
+func (g *Grid) SetRequirementResolver(resolve RequirementResolver) { g.resolveRequirements = resolve }
+func (g *Grid) RoleRequirements(ctx context.Context, p auth.Principal) (map[string]Requirement, error) {
+	if len(g.requiredInputs) == 0 || g.resolveRequirements == nil {
+		return nil, nil
+	}
+	id, fields := g.ReviewFields()
+	return g.resolveRequirements(ctx, p, id, fields)
+}
+
+// RequiredFieldError identifies an absent value without exposing the submitted data.
+type RequiredFieldError struct{ Field string }
+
+func (e *RequiredFieldError) Error() string { return "required field: " + e.Field }
+
+// ValidateRequired checks the final record after merging a partial update.
+// The caller supplies relation assignments under their grid field IDs.
+func ValidateRequired(rules map[string]Requirement, op Operation, values map[string]any) error {
+	for id, rule := range rules {
+		if !(op == CreatePermission && rule.Create || op == UpdatePermission && rule.Update) {
+			continue
+		}
+		raw, err := json.Marshal(values[id])
+		if err != nil {
+			return err
+		}
+		var value any
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return err
+		}
+		missing := value == nil
+		switch v := value.(type) {
+		case string:
+			missing = strings.TrimSpace(v) == ""
+		case []any:
+			missing = len(v) == 0
+		}
+		if missing {
+			return &RequiredFieldError{Field: id}
+		}
+	}
+	return nil
+}
+
 type permissions struct{ read, filter, sort, export map[string]bool }
 
 func (g *Grid) permissions(ctx context.Context, p auth.Principal) (permissions, error) {
@@ -52,6 +103,54 @@ func (g *Grid) permissions(ctx context.Context, p auth.Principal) (permissions, 
 func (g *Grid) Schema(ctx context.Context, p auth.Principal) (Schema, error) {
 	return g.schemaAuthorized(authorizationContext(ctx, p), p)
 }
+
+// SchemaForView projects the caller's readable fields onto one configured view.
+// The caller must enforce the action grant before serving its form or data.
+// The revision is shared with query responses so clients can detect stale schemas.
+func (g *Grid) SchemaForView(ctx context.Context, p auth.Principal, view View) (Schema, error) {
+	switch view {
+	case Table, Create, Detail, Update, Export:
+	default:
+		return Schema{}, ErrQuery
+	}
+	schema, err := g.Schema(ctx, p)
+	if err != nil {
+		return Schema{}, err
+	}
+	fields := schema.Fields[:0]
+	for _, field := range schema.Fields {
+		include := false
+		switch view {
+		case Table:
+			include = field.Views.Table
+		case Detail:
+			include = field.Views.Detail
+		case Export:
+			include = field.Views.Export
+		case Create:
+			include = field.Views.Create
+		case Update:
+			include = g.fields[g.byID[field.ID]].Views.Update
+			field.ReadOnly = field.ReadOnly || !field.Views.Update
+		}
+		// Relation selectors can write a separate assignment input (for example
+		// department_id) while the relation itself remains read-only.
+		if relation, ok := g.relations[field.ID]; ok && relation.Assignment != nil && field.Relation != nil && field.Relation.OptionsRoute != "" {
+			assignment := relation.Assignment
+			include = include || (view == Create && assignment.Create) || (view == Update && assignment.Update)
+		}
+		if include {
+			fields = append(fields, field)
+		}
+	}
+	schema.Fields = fields
+	if view != Table {
+		schema.Columns = nil
+		schema.DefaultSort = nil
+		schema.Actions = nil
+	}
+	return schema, nil
+}
 func (g *Grid) schemaAuthorized(ctx context.Context, p auth.Principal) (Schema, error) {
 	perms, err := g.permissions(ctx, p)
 	if err != nil {
@@ -60,6 +159,10 @@ func (g *Grid) schemaAuthorized(ctx context.Context, p auth.Principal) (Schema, 
 	return g.schema(ctx, p, perms)
 }
 func (g *Grid) schema(ctx context.Context, p auth.Principal, perms permissions) (Schema, error) {
+	requirements, err := g.RoleRequirements(ctx, p)
+	if err != nil {
+		return Schema{}, err
+	}
 	effectiveSort := map[string]bool{}
 	rowKey, err := g.identityAllowed(ctx, p)
 	if err != nil {
@@ -73,6 +176,7 @@ func (g *Grid) schema(ctx context.Context, p auth.Principal, perms permissions) 
 			continue
 		}
 		f := cloneJSON(src)
+		f.RoleRequired = requirements[f.ID]
 		f.Sortable = f.Sortable && perms.sort[f.ID]
 		if mapped := g.sortMappings[f.ID]; mapped != "" {
 			f.Sortable = f.Sortable && perms.read[mapped] && perms.sort[mapped]
