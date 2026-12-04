@@ -194,8 +194,18 @@ func TestRenderingFailures(t *testing.T) {
 	}
 }
 
+// Use the physical fixture root because the generator checks every ancestor.
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestTargetOwnership(t *testing.T) {
-	dir := t.TempDir()
+	dir := physicalTempDir(t)
 	o := Options{Output: filepath.Join(dir, "out.go"), SchemaTarget: filepath.Join(dir, "schema"), EntTarget: filepath.Join(dir, "ent")}
 	if err := checkTargets(o); err != nil {
 		t.Fatal(err)
