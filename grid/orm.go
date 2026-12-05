@@ -127,6 +127,19 @@ func (s *ormSource[T]) Count(ctx context.Context, p auth.Principal, c Criteria) 
 	}
 	return q.Count(ctx)
 }
+
+// CountAssignments borrows the caller's transaction without replacing the
+// shared client's connection or dropping the target's configured Scope.
+func (s *ormSource[T]) CountAssignments(ctx context.Context, p auth.Principal, tx any, c Criteria) (int, error) {
+	var model T
+	executor := any(&model).(interface{ ORMQuery(any) orm.Executor[T] })
+	if auth.Nil(tx) || auth.Nil(executor.ORMQuery(tx)) {
+		return 0, ErrConfiguration
+	}
+	scoped := *s
+	scoped.client = tx
+	return scoped.Count(ctx, p, c)
+}
 func (s *ormSource[T]) Fetch(ctx context.Context, p auth.Principal, c Criteria) ([]Row, error) {
 	if c.Limit < 1 || c.Limit > 1001 || c.Offset < 0 {
 		return nil, ErrQuery

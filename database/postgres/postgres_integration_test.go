@@ -16,6 +16,23 @@ import (
 
 func TestPostgresIntegration(t *testing.T) {
 	url := fixture.Start(t)
+	t.Run("SlowQuery", func(t *testing.T) {
+		o := postgres.Options{URL: url, SlowQueryThreshold: 5 * time.Millisecond}
+		history := o.MonitorSlowQueries(nil)
+		db, err := postgres.New(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		const query = "SELECT pg_sleep($1)"
+		if _, err = db.ExecContext(t.Context(), query, 0.025); err != nil {
+			t.Fatal(err)
+		}
+		stats := history.Snapshot(true)
+		if stats.Count != 1 || stats.Recent[0].SQL != query || stats.Recent[0].DurationMs <= 5 {
+			t.Fatal("missing slow query")
+		}
+	})
 	t.Run("Contract", func(t *testing.T) {
 		databasetest.Run(t, func(t *testing.T) *sql.DB {
 			d, e := database.New("postgres", postgres.Options{URL: url})

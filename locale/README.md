@@ -11,6 +11,32 @@ generated declarations, native Ent transactions and an independent Atlas history
 Applications own SQL pools, authentication, permissions and refresh scheduling.
 Constructors and imports never connect, migrate, register messages or start workers.
 
+## Load application dictionaries
+
+An application can embed its public text in a directory containing
+`publication.json` and one `<tag>.json` file per language. The publication
+file declares `default` and `revision`. Each language file contains
+`name` and a map of message keys to strings named `messages`.
+
+```go
+source := func() (locale.State, error) {
+    return locale.ReadDictionaries(files, locale.DictionaryOptions{
+        Owner: "inventory",
+        Bundles: []func(*locale.State) error{systemtext.Import},
+    })
+}
+```
+
+Here `files` implements `fs.FS`. The optional `locale/systemtext`
+package supplies English defaults and German translations for `ui.*` and
+`actions.*` where German is installed. Application source definitions take
+precedence. Individual language files can override translations supplied by
+a bundle. Set `External` to permit machine translation of application messages.
+The `Classify` callback can assign a more specific origin and owner to a key.
+
+Use [filesystem.Catalog](filesystem/README.md#editable-catalogs) to import this
+source into an editable store and publish it independently of an editor UI.
+
 ## Register and render
 
 ```go

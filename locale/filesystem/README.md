@@ -20,6 +20,34 @@ imports, translation lookup and Snapshot.Export never publish files. Application
 can also supply a previously loaded committed snapshot directly, accepting its
 point-in-time version. No database query is made by the publisher.
 
+## Editable catalogs
+
+A host with a trusted source loader and an editable store can use
+`filesystem.Catalog` directly. Pass the public descriptors from installed
+modules to `Initialize`. The catalog imports initial values and preserves
+saved edits and intentional clears on subsequent synchronization.
+
+```go
+catalog := filesystem.Catalog{
+    Editor:    locale.Editor{Store: store},
+    Directory: liveDirectory,
+    Source:    source,
+}
+if err := catalog.Initialize(ctx, descriptors); err != nil {
+    return err
+}
+```
+
+After authorized edits, call `catalog.Publish(ctx)` to publish the current
+committed state. If the filesystem write fails, retry publication. The edit
+may already have committed. Live revisions start at `LiveRevisionBase` so
+clients can distinguish live data from an older bundled publication.
+
+For static assets, `PublishDirectory(ctx, directory, state)` publishes a
+snapshot at the supplied revision. Both helpers accept a trusted path and
+create the directory when needed. `Languages(directory)` reads the validated
+manifest and returns sorted tags. A missing manifest matches `os.ErrNotExist`.
+
 ## Files and manifest
 
 The directory contains `manifest.json` and files such as

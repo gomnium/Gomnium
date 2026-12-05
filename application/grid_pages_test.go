@@ -13,7 +13,24 @@ func TestGridPageUsesMountedBindings(t *testing.T) {
 		{Grid: "staff", Wildcard: wildcard, Operation: "record", Method: "GET", Pattern: "/api/staff/{id}", Name: "staff.details"},
 		{Grid: "other", Wildcard: "/api/other/{grid...}", Operation: "schema", Method: "GET"},
 	}
-	pages := standardGridPages(routes)
+	plain := standardGridPages(routes, nil)
+	if len(plain) != 1 || plain[0].GridResource.ViewSchemas || len(plain[0].GridResource.Routes) != 0 {
+		t.Fatal(plain)
+	}
+	r := Registry{enabled: []Plugin{{Entry: Entry{ID: "dir", API: 1}, Pages: []Page{{ID: "people", Grid: "staff"}}}}}
+	if err := r.RegisterGridViews("staff", "g1", []string{"integer"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.RegisterGridViews("staff", "raw", nil); err == nil {
+		t.Fatal("duplicate")
+	}
+	r.gridPages = standardGridPages(routes, r.gridViews)
+	pages := r.Pages()["dir"]
+	pages[0].GridResource.Routes["staff.details"].KeyTypes[0] = "uuid"
+	pages = r.Pages()[StandalonePages]
+	if !pages[0].GridResource.ViewSchemas || pages[0].GridResource.Routes["staff.details"].KeyTypes[0] != "integer" {
+		t.Fatal(pages)
+	}
 	if len(pages) != 1 || pages[0].ID != "grid:staff" {
 		t.Fatalf("unexpected pages: %+v", pages)
 	}

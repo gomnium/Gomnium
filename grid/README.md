@@ -942,12 +942,70 @@ Grid v1 has no generated write endpoint. Its create/update schema hints are
 published only for discoverable fields; write-only forms remain deferred.
 Controller.DecodeJSON still binds caller-owned input DTOs and never model fields.
 
-The Skeleton example keeps production public-policy allowlists fixed and omits
-Salary. Its test-only RBAC fixture resumes principals through Auth, grants exact
-Salary read/filter/sort keys to one reviewer, and executes the generated Ent
-query. There is no runtime demo-admin header or authentication bypass. Future
-Form/Detail integrations reuse ORM descriptors and the same resource/field
-operations; a general UI generator and automatic CRUD remain deferred.
+### Validate a create or partial update
+
+Set `Config.WriteFields` to the semantic field IDs that an explicit DTO can
+change. Fields outside this list lose their create and update capabilities.
+Without a list, existing schemas work as before and `PrepareWrite` is unavailable.
+Include a relation by its field ID and use `RelationAssignment.Input` for
+the DTO property. For example, list `department` once and configure its
+assignment input as `department_id`. Set `RequiredInputs` to the fields for
+which an operator can configure additional role requirements.
+
+After checking the endpoint, action and principal, pass a strict create or
+PATCH DTO to `PrepareWrite`. Its JSON encoding must distinguish omitted
+properties from explicit null, zero and empty arrays. For example, use a
+`json.RawMessage` with `omitempty` for a nullable date. Empty input and unknown
+properties fail. The helper checks submitted field grants in a single
+authorization scope per participating grid, validates the declared types and
+constraints and loads role requirements. It does not mutate a model.
+
+The following update sketch uses an application-owned transaction and model.
+
+```go
+write, err := staffGrid.PrepareWrite(ctx, principal, grid.UpdatePermission, patch)
+if err != nil {
+    return err
+}
+return client.WithTx(ctx, options, func(tx *models.Client) error {
+    staff, err := loadEditableStaff(ctx, tx, principal, id)
+    if err != nil {
+        return err
+    }
+    current := staff.ORMRow()
+    if write.NeedsCurrent("projects") {
+        current["projects"], err = loadProjectIDs(ctx, tx, id)
+        if err != nil {
+            return err
+        }
+    }
+    if err := write.Validate(ctx, current, tx); err != nil {
+        return err
+    }
+    return applyStaffPatch(ctx, tx, staff, patch)
+})
+```
+
+Call `Validate` before persisting the same typed input. It overlays explicit
+values on the current record and checks role-required fields. On create, pass
+`nil` for the current record. Relationship inputs require access to the selector
+and to the target value and label, plus the parent relation's write grant and
+any backing scalar's read and write grants. The authorized `relation.assignment`
+descriptor includes `input`, `valueField`, `labelField`, `create` and `update`.
+Clients can display a relation while both write flags are false.
+
+For each nonempty assignment, all submitted IDs must exist within the target
+source's scope. A generated ORM source checks this using its configured
+`OrmOptions.Scope` and the borrowed transaction client. A custom source can
+implement `AssignmentCounter` for its own transaction type. Passing a nil
+transaction uses the target's ordinary `Counter` and gives no atomicity with
+the subsequent write. The host owns record access, replacement of existing
+edges, transaction isolation, business rules and persistence. When replacing
+an association, verify that the caller may also remove the existing edges.
+
+`grid.HTTPError` maps invalid inputs, invalid assignments and role-required
+field errors to HTTP 422. Ent validators and database constraints continue to
+apply at persistence time.
 
 ## Standard, custom and conditional actions
 
@@ -1779,3 +1837,17 @@ principal and active Request, receiving only authorized export fields in bounded
 pages. It does not export hidden identity keys automatically. See
 [Controller setup](#explicit-controller-and-router-actions), [CSV/export integration](#custom-renderer-and-csv-export-actions),
 [row identity](#secure-row-identity) and [type support](#field-types-and-frontend-assistance).
+
+
+### Preserve presence when decoding a write
+
+For a typed request struct, optional pointer fields with `omitempty` can represent supplied zero values. Use `json.RawMessage` or a nullable wrapper for fields that accept an explicit clear. Inside `UnmarshalJSON`, declare a local type without methods and pass it to `grid.DecodeInput`.
+
+```go
+func (in *Change) UnmarshalJSON(body []byte) error {
+    type wire Change
+    return grid.DecodeInput(body, (*wire)(in))
+}
+```
+
+The decoder rejects unknown, duplicated or incorrectly cased top-level keys and values whose presence or null state the struct cannot preserve. Use it on a request DTO with an explicit field inventory. The controller still limits body size. The Grid still checks each submitted field in `PrepareWrite`.

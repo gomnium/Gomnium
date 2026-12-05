@@ -135,9 +135,9 @@ func (g *Grid) SchemaForView(ctx context.Context, p auth.Principal, view View) (
 		}
 		// Relation selectors can write a separate assignment input (for example
 		// department_id) while the relation itself remains read-only.
-		if relation, ok := g.relations[field.ID]; ok && relation.Assignment != nil && field.Relation != nil && field.Relation.OptionsRoute != "" {
-			assignment := relation.Assignment
-			include = include || (view == Create && assignment.Create) || (view == Update && assignment.Update)
+		if field.Relation != nil && field.Relation.Assignment != nil {
+			assignment := field.Relation.Assignment
+			include = include || (view == Create && assignment.Create) || (view == Update && (assignment.Update || field.Views.Detail))
 		}
 		if include {
 			fields = append(fields, field)
@@ -171,6 +171,7 @@ func (g *Grid) schema(ctx context.Context, p auth.Principal, perms permissions) 
 	out := Schema{RowKey: rowKey, Version: Version, Grid: cloneJSON(g.presentation), Fields: []Field{}, Columns: []string{}, DefaultSort: []Sort{}}
 	out.Grid.RowSelection = out.Grid.RowSelection && rowKey
 	out.Grid.RowActions = out.Grid.RowActions && rowKey
+	assignments := map[string]AssignmentDescriptor{}
 	for _, src := range g.fields {
 		if !perms.read[src.ID] {
 			continue
@@ -216,19 +217,28 @@ func (g *Grid) schema(ctx context.Context, p auth.Principal, perms permissions) 
 		if f.Relation != nil {
 			f.Relation.OptionsRoute = ""
 			f.Relation.AllowedFields = nil
+			f.Relation.Assignment = nil
 			if r, ok := g.relations[f.ID]; ok {
-				allowed, err := g.allow(ctx, p, OptionsPermission, f.ID, "")
+				allowed, err := g.hasSelector(ctx, p, r)
 				if err != nil {
 					return Schema{}, err
 				}
 				if allowed {
-					target, err := r.Target.permissions(ctx, p)
-					if err != nil {
-						return Schema{}, err
-					}
-					if target.read[r.ValueField] && target.read[r.LabelField] {
-						f.Relation.OptionsRoute = r.Route
-						f.Relation.AllowedFields = []string{r.ValueField, r.LabelField}
+					f.Relation.OptionsRoute = r.Route
+					f.Relation.AllowedFields = []string{r.ValueField, r.LabelField}
+					if a := r.Assignment; a != nil {
+						_, scalar := g.byID[a.Input]
+						if !scalar || perms.read[a.Input] {
+							d := AssignmentDescriptor{Input: a.Input, ValueField: r.ValueField, LabelField: r.LabelField}
+							if d.Create, err = g.mayAssign(ctx, p, r, CreatePermission); err != nil {
+								return Schema{}, err
+							}
+							if d.Update, err = g.mayAssign(ctx, p, r, UpdatePermission); err != nil {
+								return Schema{}, err
+							}
+							f.Relation.Assignment = &d
+							assignments[a.Input] = d
+						}
 					}
 				}
 			}
@@ -236,6 +246,14 @@ func (g *Grid) schema(ctx context.Context, p auth.Principal, perms permissions) 
 		out.Fields = append(out.Fields, f)
 		if f.Views.Table {
 			out.Columns = append(out.Columns, f.ID)
+		}
+	}
+	// A raw FK must not remain writable when its picker was denied.
+	for i := range out.Fields {
+		f := &out.Fields[i]
+		if edge, ok := g.writeInputs[f.ID]; ok && edge != f.ID {
+			a := assignments[f.ID]
+			f.Views.Create, f.Views.Update = a.Create, a.Update
 		}
 	}
 	for _, s := range g.sort {

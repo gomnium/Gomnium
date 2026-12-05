@@ -12,6 +12,7 @@ import (
 )
 
 func (g *Grid) configureRelations(options []RelationOptions) error {
+	inputs := map[string]bool{}
 	for _, r := range options {
 		idx, ok := g.byID[r.Field]
 		if !ok || g.fields[idx].Relation == nil || r.Target == nil || r.Target == g || r.Binding == nil {
@@ -34,9 +35,59 @@ func (g *Grid) configureRelations(options []RelationOptions) error {
 		if value.Nullable || label.Nullable || value.Type != g.fields[idx].Relation.ValueType || !value.Unique && !value.Primary || label.Type != String && !slices.Contains([]Type{LongText, Enum}, label.Type) {
 			return invalid("relation label/value type")
 		}
+		if r.Assignment != nil {
+			a := *r.Assignment
+			if !fieldPattern.MatchString(a.Input) || inputs[a.Input] || !a.Create && !a.Update {
+				return invalid("invalid or duplicate assignment input")
+			}
+			if i, ok := g.byID[a.Input]; ok && a.Input != r.Field {
+				f := g.fields[i]
+				if f.Primary || f.ReadOnly || f.Relation != nil || f.Type != value.Type || g.fields[idx].Relation.Multiple {
+					return invalid("invalid assignment field")
+				}
+			}
+			inputs[a.Input] = true
+			r.Assignment = &a
+		}
 		g.relations[r.Field] = r
 	}
 	return nil
+}
+
+// A denied target hides the picker without denying the entire parent schema.
+func (g *Grid) hasSelector(ctx context.Context, p auth.Principal, r RelationOptions) (bool, error) {
+	for _, op := range []Operation{Read, OptionsPermission} {
+		if ok, err := g.allow(ctx, p, op, r.Field, ""); !ok || err != nil {
+			return false, err
+		}
+	}
+	for _, id := range []string{"", r.ValueField, r.LabelField} {
+		if ok, err := r.Target.allow(ctx, p, Read, id, ""); !ok || err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// Called only after resource and selector access is established. If a separate
+// scalar backs the relation, both the edge and the scalar must permit the write.
+func (g *Grid) mayAssign(ctx context.Context, p auth.Principal, r RelationOptions, op Operation) (bool, error) {
+	a := r.Assignment
+	if a == nil || !(a.Create && op == CreatePermission || a.Update && op == UpdatePermission) {
+		return false, nil
+	}
+	if i, ok := g.byID[a.Input]; ok && a.Input != r.Field {
+		if !writable(g.fields[i], op) {
+			return false, nil
+		}
+		if ok, err := g.allow(ctx, p, Read, a.Input, ""); !ok || err != nil {
+			return false, err
+		}
+		if ok, err := g.allow(ctx, p, op, a.Input, ""); !ok || err != nil {
+			return false, err
+		}
+	}
+	return g.allow(ctx, p, op, r.Field, "")
 }
 
 type OptionsRequest struct {

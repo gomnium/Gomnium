@@ -5,6 +5,13 @@ HTTP loader for [catalog v1](../README.md#frontend-catalog-contract). Import or 
 no npm package, publishing pipeline, DOM or UI framework is required. Core Go
 publication and its tests use only the Go toolchain.
 
+Bundler-based applications can install this directory as a local npm
+dependency and use the same module and TypeScript declarations.
+
+```ts
+import { createTranslator, loadPublication } from '@gomnium/locale-client'
+```
+
 ```html
 <p id="greeting"></p>
 <script type="module">

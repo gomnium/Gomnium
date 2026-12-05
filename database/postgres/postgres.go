@@ -24,6 +24,8 @@ const Name = "postgres"
 // Without TLS, pgx sslmode controls TLS: use sslmode=verify-full in production.
 // Options are typed only; Registry still supports third-party dynamic decoders.
 type Options struct {
+	SlowQueryThreshold               time.Duration
+	slow                             *SlowQueryLog
 	URL                              string
 	MaxOpenConns, MaxIdleConns       int
 	ConnMaxLifetime, ConnMaxIdleTime time.Duration
@@ -40,6 +42,12 @@ func New(o Options) (*sql.DB, error) {
 	cfg, err := configuration(o)
 	if err != nil {
 		return nil, err
+	}
+	if o.SlowQueryThreshold > 0 {
+		if o.slow == nil || o.slow.threshold != o.SlowQueryThreshold {
+			o.MonitorSlowQueries(nil)
+		}
+		cfg.Tracer = o.slow
 	}
 	db := stdlib.OpenDB(*cfg)
 	open, idle := o.MaxOpenConns, o.MaxIdleConns
@@ -66,7 +74,7 @@ func New(o Options) (*sql.DB, error) {
 	return db, nil
 }
 func configuration(o Options) (*pgx.ConnConfig, error) {
-	if o.URL == "" || o.MaxOpenConns < 0 || o.MaxIdleConns < 0 || o.ConnMaxLifetime < 0 || o.ConnMaxIdleTime < 0 || o.ConnectTimeout < 0 || o.StatementTimeout < 0 || o.StatementTimeout > 24*time.Hour || len(o.ApplicationName) > 64 || strings.ContainsAny(o.ApplicationName, "\x00\r\n") || o.MaxOpenConns > 0 && o.MaxIdleConns > o.MaxOpenConns {
+	if o.SlowQueryThreshold < 0 || o.URL == "" || o.MaxOpenConns < 0 || o.MaxIdleConns < 0 || o.ConnMaxLifetime < 0 || o.ConnMaxIdleTime < 0 || o.ConnectTimeout < 0 || o.StatementTimeout < 0 || o.StatementTimeout > 24*time.Hour || len(o.ApplicationName) > 64 || strings.ContainsAny(o.ApplicationName, "\x00\r\n") || o.MaxOpenConns > 0 && o.MaxIdleConns > o.MaxOpenConns {
 		return nil, database.ErrConfiguration
 	}
 	// Never wrap ParseConfig errors: malformed DSNs may contain credentials.

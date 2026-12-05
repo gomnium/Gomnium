@@ -205,6 +205,15 @@ func (s *Server) initialize(ctx context.Context) error {
 			if err := decodeBuiltin(p.Options, &typed); err != nil {
 				return failure("database options", err)
 			}
+			if typed.SlowQueryThreshold > 0 {
+				history := typed.MonitorSlowQueries(log.With("database", name))
+				s.mu.Lock()
+				if s.slowQueries == nil {
+					s.slowQueries = make(map[string]*postgres.SlowQueryLog)
+				}
+				s.slowQueries[name] = history
+				s.mu.Unlock()
+			}
 			options = typed
 		}
 		db, err := database.New(p.Provider, options)

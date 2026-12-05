@@ -2,9 +2,7 @@ package postgres
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"maps"
 	"regexp"
@@ -29,8 +27,23 @@ type FrontendRoute struct {
 var cleanPath = regexp.MustCompile(`^/[a-z0-9_-]+(/[a-z0-9_-]+)+$`)
 
 func pageGrant(app, id string) string {
-	h := sha256.Sum256([]byte(app + "/" + id))
-	return "page:r" + hex.EncodeToString(h[:24])
+	return application.PageGrant(app, id)
+}
+
+func insertPageNavigation(ctx context.Context, tx *sql.Tx, app string, index int, p application.Page) error {
+	position := p.MenuPosition
+	if position == 0 {
+		position = (index + 1) * 10
+	}
+	if p.MenuSection != "" {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO public.gomnium_app_navigation(id,owner,kind,title,title_key,target,position) VALUES($1,$2,'heading',$3,$4,'',$5)", uuid.New(), app, p.MenuSection, p.MenuSectionKey, position-1); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO public.gomnium_app_navigation(id,owner,title,title_key,icon,target,position) VALUES($1,$2,$3,$4,$5,$6,$7)", uuid.New(), app, p.Title, p.MenuTitleKey, p.MenuIcon, app+"/"+p.ID, position); err != nil {
+		return err
+	}
+	return nil
 }
 
 // SyncPages imports newly installed pages and copies their previous visibility grants once.
@@ -63,16 +76,7 @@ func (s Store) SyncPages(ctx context.Context, declared map[string][]application.
 				return err
 			}
 			if added > 0 {
-				position := p.MenuPosition
-				if position == 0 {
-					position = (index + 1) * 10
-				}
-				if p.MenuSection != "" {
-					if _, err = tx.ExecContext(ctx, "INSERT INTO public.gomnium_app_navigation(id,owner,kind,title,title_key,target,position) VALUES($1,$2,'heading',$3,$4,'',$5)", uuid.New(), app, p.MenuSection, p.MenuSectionKey, position-1); err != nil {
-						return err
-					}
-				}
-				if _, err = tx.ExecContext(ctx, "INSERT INTO public.gomnium_app_navigation(id,owner,title,title_key,icon,target,position) VALUES($1,$2,$3,$4,$5,$6,$7)", uuid.New(), app, p.Title, p.MenuTitleKey, p.MenuIcon, app+"/"+p.ID, position); err != nil {
+				if err := insertPageNavigation(ctx, tx, app, index, p); err != nil {
 					return err
 				}
 			}
@@ -83,7 +87,11 @@ func (s Store) SyncPages(ctx context.Context, declared map[string][]application.
 			if _, err = tx.ExecContext(ctx, `INSERT INTO public.gomnium_rbac_permissions(id,key,description) VALUES($1,$2,$3)`, id, key, "Open "+p.Title); err != nil {
 				return err
 			}
-			if _, err = tx.ExecContext(ctx, `INSERT INTO public.gomnium_rbac_role_permissions(id,role_id,permission_id) SELECT gen_random_uuid(),g.role_id,$1 FROM public.gomnium_rbac_role_permissions g JOIN public.gomnium_rbac_permissions p ON p.id=g.permission_id WHERE p.key=$2`, id, p.Permission); err != nil {
+			initial := p.InitialPermission
+			if initial == "" {
+				initial = p.Permission
+			}
+			if _, err = tx.ExecContext(ctx, `INSERT INTO public.gomnium_rbac_role_permissions(id,role_id,permission_id) SELECT gen_random_uuid(),g.role_id,$1 FROM public.gomnium_rbac_role_permissions g JOIN public.gomnium_rbac_permissions p ON p.id=g.permission_id WHERE p.key=$2`, id, initial); err != nil {
 				return err
 			}
 		}

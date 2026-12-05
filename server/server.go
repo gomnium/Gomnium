@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/gomnium/gomnium/database/postgres"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -148,6 +149,7 @@ type Server struct {
 	cleanup           []func(context.Context) error
 	stops             []func(context.Context) error
 	bindings          *controller.Bindings
+	slowQueries       map[string]*postgres.SlowQueryLog
 	dbs               map[string]*sql.DB
 	caches            map[string]*cache.Manager
 	scheduler         scheduler.Provider
@@ -495,6 +497,7 @@ func (s *Server) clean(ctx context.Context) error {
 	s.cleanup = nil
 	s.mu.Lock()
 	s.shutdownRequested = true
+	s.slowQueries = map[string]*postgres.SlowQueryLog{}
 	s.dbs = map[string]*sql.DB{}
 	s.caches = map[string]*cache.Manager{}
 	s.mu.Unlock()
@@ -589,4 +592,13 @@ func (s *Server) GridReviewFields() map[string][]grid.ReviewField {
 		result[id] = fields
 	}
 	return result
+}
+
+// SlowQueries returns a snapshot of an instrumented named pool, or nil.
+// Callers must authorize access to statement templates before requesting details.
+func (s *Server) SlowQueries(name string, details bool) *postgres.SlowQueryStats {
+	s.mu.RLock()
+	history := s.slowQueries[name]
+	s.mu.RUnlock()
+	return history.Snapshot(details)
 }
