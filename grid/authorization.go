@@ -95,21 +95,42 @@ func (g *Grid) fieldEligible(p auth.Principal, id string) bool {
 // writes. It does not bind JSON, authorize a record, or execute a mutation.
 // Create/update do not imply read, and respect configured views/read-only fields.
 func (g *Grid) AuthorizeField(ctx context.Context, p auth.Principal, field string, op Operation) error {
-	ctx = authorizationContext(ctx, p)
+	return g.authorizeField(authorizationContext(ctx, p), p, field, op)
+}
+
+func (g *Grid) authorizeField(ctx context.Context, p auth.Principal, field string, op Operation) error {
 	i, ok := g.byID[field]
 	if !ok || !validOperation(op) {
 		return ErrDenied
 	}
 	f := g.fields[i]
-	if op == CreatePermission && (f.ReadOnly || !f.Views.Create) || op == UpdatePermission && (f.ReadOnly || !f.Views.Update) {
-		return ErrDenied
-	}
 	allowed, err := g.allow(ctx, p, Read, "", "")
 	if err != nil {
 		return err
 	}
 	if !allowed {
 		return ErrDenied
+	}
+	if op == CreatePermission || op == UpdatePermission {
+		if alias, ok := g.writeInputs[field]; ok {
+			field = alias
+		}
+		if r := g.relations[field]; r.Assignment != nil && g.writeInputs != nil {
+			allowed, err = g.hasSelector(ctx, p, r)
+			if err == nil && allowed {
+				allowed, err = g.mayAssign(ctx, p, r, op)
+			}
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return ErrDenied
+			}
+			return nil
+		}
+		if !writable(f, op) {
+			return ErrDenied
+		}
 	}
 	if op == FilterPermission || op == SortPermission || op == ExportPermission || op == OptionsPermission {
 		allowed, err = g.allow(ctx, p, Read, field, "")

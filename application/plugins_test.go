@@ -85,3 +85,22 @@ func TestFrontendOnlyPagesUseRegisteredGrant(t *testing.T) {
 		t.Fatal(definitions, err)
 	}
 }
+
+func TestPageGrantDoesNotRequireActionPermissions(t *testing.T) {
+	p := Plugin{Entry: Entry{"administration", 1}, AnyPermission: []string{"policy:manage"},
+		Pages: []Page{{ID: "administration.navigation", Title: "Navigation", InitialPermission: "policy:manage"}},
+		Mount: func() (func() error, error) { return nil, nil }}
+	r, err := New([]string{p.ID}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := PageGrant(p.ID, p.Pages[0].ID)
+	if len(r.Visible([]string{grant})) != 1 || len(r.VisiblePages([]string{grant})[p.ID]) != 1 {
+		t.Fatal("route grant alone must open the page")
+	}
+	for _, key := range []string{"policy:manage", "navigation:manage-drawers", "navigation:edit-points"} {
+		if len(r.VisiblePages([]string{key})[p.ID]) != 0 {
+			t.Fatal("unexpected page access from", key)
+		}
+	}
+}

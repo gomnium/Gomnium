@@ -67,3 +67,22 @@ provider/driver is compiled by this module. Ent/Atlas support other dialects int
 all-driver CLI is introduced.
 
 Run [the integration gates](../README.md#database-integration-testing) under trusted dev/CI.
+
+## Slow queries
+
+Set `database.connections.<name>.options.slow_query_threshold` to a duration
+string such as `"500ms"`. Omit it or use `"0s"` to disable tracing. Negative
+durations are invalid. This threshold does not cancel queries.
+
+The pgx tracer measures time from query start through completion or row closure.
+It includes time spent consuming rows and excludes waiting for a pool connection.
+Each execution above the threshold produces a warning with timing and failure
+status. Server-managed pools also include the connection name. Logs omit SQL,
+arguments and driver error text.
+
+The count and latest 50 events are per pool and process, reset on restart, and
+include failed executions. Statement templates retain identifiers and parameter
+placeholders. Inline literals are redacted. Unsupported statements, comments
+and SQL longer than 16 KiB are withheld. Never put secrets in identifiers.
+Direct pool users can call `options.MonitorSlowQueries(logger)` before `New`
+to retain their own history handle.

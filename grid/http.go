@@ -26,6 +26,7 @@ func HTTPError(err error) error {
 	if err == nil {
 		return nil
 	}
+	var required *RequiredFieldError
 	status := 500
 	code := "grid_source"
 	if errors.Is(err, ErrDenied) {
@@ -34,6 +35,12 @@ func HTTPError(err error) error {
 	} else if errors.Is(err, ErrQuery) {
 		status = 400
 		code = "grid_query"
+	} else if errors.Is(err, ErrInput) {
+		status, code = 422, "invalid_fields"
+	} else if errors.Is(err, ErrAssignment) {
+		status, code = 422, "invalid_relation"
+	} else if errors.As(err, &required) {
+		return &controller.HTTPError{Status: 422, Code: "required_field", Message: required.Error(), Cause: err}
 	}
 	return &controller.HTTPError{Status: status, Code: code, Cause: err}
 }

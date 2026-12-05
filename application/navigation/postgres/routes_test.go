@@ -99,3 +99,67 @@ func TestStandaloneComponentPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteCustomDrawer(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := Store{DB: db}
+	owner := "_drawer-32188744-be15-4725-8ac3-bd240980a302"
+	change := DrawerChange{Before: &DrawerSettings{Title: "Test", Position: 10}, Delete: true}
+	for _, tc := range []struct {
+		owner   string
+		matched int64
+		want    error
+	}{
+		{"administration", 0, rbac.ErrInvalid},
+		{owner, 0, rbac.ErrConflict},
+		{owner, 1, nil},
+	} {
+		mock.ExpectBegin()
+		mock.ExpectExec("LOCK TABLE").WillReturnResult(sqlmock.NewResult(0, 0))
+		if tc.owner == owner {
+			mock.ExpectExec("DELETE FROM public.gomnium_navigation_drawers").WithArgs(owner, "Test", "", 10).WillReturnResult(sqlmock.NewResult(0, tc.matched))
+		}
+		if tc.want == nil {
+			mock.ExpectQuery("SELECT id,title,target").WillReturnRows(sqlmock.NewRows([]string{"id", "title", "target", "permission", "position", "owner", "kind", "icon", "parent_id", "title_key"}))
+			mock.ExpectExec("DELETE FROM public.gomnium_app_navigation").WithArgs(owner).WillReturnResult(sqlmock.NewResult(0, 0))
+			mock.ExpectCommit()
+		} else {
+			mock.ExpectRollback()
+		}
+		if err := store.SaveDrawer(t.Context(), tc.owner, nil, nil, change); !errors.Is(err, tc.want) {
+			t.Fatalf("delete %s: got %v, want %v", tc.owner, err, tc.want)
+		}
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResetPluginDrawerRestoresRegisteredMenu(t *testing.T) {
+	db, m, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := Store{DB: db}
+	pages := []application.Page{{ID: "dashboard", Title: "Dashboard", MenuPosition: 40, MenuSection: "Monitoring", MenuIcon: "chart"}}
+	m.ExpectBegin()
+	m.ExpectExec("LOCK TABLE").WillReturnResult(sqlmock.NewResult(0, 0))
+	m.ExpectQuery("SELECT id,title,target").WillReturnRows(sqlmock.NewRows([]string{"id", "title", "target", "permission", "position", "owner", "kind", "icon", "parent_id", "title_key"}))
+	m.ExpectExec("DELETE FROM public.gomnium_app_navigation").WithArgs("administration").WillReturnResult(sqlmock.NewResult(0, 0))
+	m.ExpectQuery("SELECT title,icon,position").WithArgs("administration").WillReturnRows(sqlmock.NewRows([]string{"title", "icon", "position"}).AddRow("Renamed", "star", 7))
+	m.ExpectExec("DELETE FROM public.gomnium_navigation_drawers").WithArgs("administration").WillReturnResult(sqlmock.NewResult(0, 1))
+	m.ExpectExec("INSERT INTO public.gomnium_app_navigation").WithArgs(sqlmock.AnyArg(), "administration", "Monitoring", "", 39).WillReturnResult(sqlmock.NewResult(0, 1))
+	m.ExpectExec("INSERT INTO public.gomnium_app_navigation").WithArgs(sqlmock.AnyArg(), "administration", "Dashboard", "", "chart", "administration/dashboard", 40).WillReturnResult(sqlmock.NewResult(0, 1))
+	m.ExpectCommit()
+	if err := store.ResetPluginDrawer(t.Context(), "administration", nil, &DrawerSettings{Title: "Renamed", Icon: "star", Position: 7}, pages); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

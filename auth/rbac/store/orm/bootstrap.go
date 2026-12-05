@@ -32,21 +32,10 @@ func (s *Store) Bootstrap(ctx context.Context, userID uuid.UUID, input rbac.Role
 		if err != nil {
 			return err
 		}
-		if policy.ManagementKey != "" {
-			return rbac.ErrInitialized
+		if err := canBootstrap(ctx, tx, policy); err != nil {
+			return err
 		}
 		c := tx.Client()
-		roles, err := c.QueryRole().Count(ctx)
-		if err != nil {
-			return err
-		}
-		permissions, err := c.QueryPermission().Count(ctx)
-		if err != nil {
-			return err
-		}
-		if roles != 0 || permissions != 0 {
-			return rbac.ErrInitialized
-		}
 		result = models.Role{Key: input.Key, Name: input.Name, Description: input.Description}
 		if err = result.Create(ctx, c); err != nil {
 			return err
@@ -70,4 +59,36 @@ func (s *Store) Bootstrap(ctx context.Context, userID uuid.UUID, input rbac.Role
 		return rbac.Role{}, err
 	}
 	return roleValue(result), nil
+}
+
+// CheckBootstrap is a read-only operator preflight. Bootstrap repeats these
+// checks under an exclusive lock before granting any authority.
+func (s *Store) CheckBootstrap(ctx context.Context) error {
+	return s.transaction(ctx, func(tx *models.Tx) error {
+		policy, err := s.policy(ctx, tx, false)
+		if err != nil {
+			return err
+		}
+		return canBootstrap(ctx, tx, policy)
+	})
+}
+
+func canBootstrap(ctx context.Context, tx *models.Tx, policy models.PolicyLock) error {
+	if policy.ManagementKey != "" {
+		return rbac.ErrInitialized
+	}
+	c := tx.Client()
+	roles, err := c.QueryRole().Count(ctx)
+	if err != nil {
+		return err
+	}
+	permissions, err := c.QueryPermission().Count(ctx)
+	if err != nil {
+		return err
+	}
+	if roles != 0 || permissions != 0 {
+		return rbac.ErrInitialized
+	}
+
+	return nil
 }

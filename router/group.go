@@ -28,17 +28,18 @@ type RouteOptions struct {
 	PreviousPattern string
 	// Operation groups a named logical binding behind Wildcard (relative to this group).
 	// Its original method/path remains the stable permission identity.
-	Operation   string
-	Wildcard    string
-	Grid        string   // Optional owning grid for role administration.
-	Field       string   // Optional field modified by this endpoint.
-	Permissions []string // Catalog metadata. Use the RBAC adapter to install the matching guard.
-	Name        string
-	Controller  string
-	Description string
-	Access      AccessPolicy
-	Tags        []string
-	Middleware  []Middleware
+	Operation         string
+	Wildcard          string
+	Grid              string   // Optional owning grid for role administration.
+	Field             string   // Optional field modified by this endpoint.
+	InitialPermission string   `json:"-"` // Optional grant source when the endpoint catalog is first initialized.
+	Permissions       []string // Catalog metadata. Use the RBAC adapter to install the matching guard.
+	Name              string
+	Controller        string
+	Description       string
+	Access            AccessPolicy
+	Tags              []string
+	Middleware        []Middleware
 }
 
 // Group is a configuration scope owned by one router. Its prefix, name,
@@ -125,6 +126,15 @@ func (g *Group) Use(middleware ...Middleware) error {
 	return nil
 }
 
+// FullName returns the name Handle would register, including group prefixes.
+// An empty name stays unnamed. A nil group denotes the router root.
+func (g *Group) FullName(name string) string {
+	if name == "" || g == nil {
+		return name
+	}
+	return joinName(g.name, name)
+}
+
 // Handle registers one method and path with inherited configuration. Empty path
 // denotes the exact group prefix (root becomes /); "/" retains a subtree slash.
 // Methods must be uppercase HTTP tokens. TRACE and CONNECT are always rejected.
@@ -160,10 +170,7 @@ func (g *Group) Handle(method, path string, h http.Handler, options ...RouteOpti
 		}
 	}
 	pattern := joinRoute(g.prefix, path)
-	name := ""
-	if o.Name != "" {
-		name = joinName(g.name, o.Name)
-	}
+	name := g.FullName(o.Name)
 	key := method + " " + pattern
 	if _, ok := r.patterns[key]; ok {
 		return fmt.Errorf("%w: %s", ErrConflict, key)
@@ -203,7 +210,7 @@ func (g *Group) Handle(method, path string, h http.Handler, options ...RouteOpti
 		}
 		wildcard = joinRoute(g.prefix, o.Wildcard)
 	}
-	info := Route{Provider: r.applicationProvider, Operation: o.Operation, Wildcard: wildcard, Grid: o.Grid, Field: o.Field, Permissions: slices.Clone(o.Permissions), Method: method, Pattern: pattern, Name: name, Controller: o.Controller, Description: o.Description, Access: access, Group: g.prefix, Version: g.version, Tags: append(slices.Clone(g.tags), o.Tags...)}
+	info := Route{InitialPermission: o.InitialPermission, Provider: r.applicationProvider, Operation: o.Operation, Wildcard: wildcard, Grid: o.Grid, Field: o.Field, Permissions: slices.Clone(o.Permissions), Method: method, Pattern: pattern, Name: name, Controller: o.Controller, Description: o.Description, Access: access, Group: g.prefix, Version: g.version, Tags: append(slices.Clone(g.tags), o.Tags...)}
 	if o.PreviousPattern != "" {
 		if access != Secure || validatePath(o.PreviousPattern, false) != nil {
 			return ErrInvalidRoute

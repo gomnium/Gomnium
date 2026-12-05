@@ -23,6 +23,7 @@ var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$`)
 // Grid owns immutable configuration, never source/client lifetime. Sources,
 // policies and callbacks may be shared but must be safe for concurrent use.
 type Grid struct {
+	writeInputs         map[string]string // DTO property -> scalar or relation field ID.
 	requiredInputs      map[string]bool
 	resolveRequirements RequirementResolver
 	controllerID        string
@@ -464,6 +465,9 @@ func New(c Config, s Source) (*Grid, error) {
 		return nil, err
 	}
 	if err = g.configureRelations(c.Relations); err != nil {
+		return nil, err
+	}
+	if err = g.configureWrites(c.WriteFields); err != nil {
 		return nil, err
 	}
 	if err = g.configureLocale(c); err != nil {

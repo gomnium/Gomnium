@@ -1,0 +1,10 @@
+{
+  "name": "@gomnium/locale-client",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Framework-independent loader and formatter for public Gomnium catalogs",
+  "exports": { ".": { "types": "./locale.d.mts", "import": "./locale.mjs" } },
+  "files": ["locale.mjs", "locale.d.mts", "README.md"],
+  "scripts": { "test": "make -C ../.. locale-client-test" }
+}

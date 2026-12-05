@@ -2,6 +2,8 @@
 package application
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"github.com/gomnium/gomnium/auth/rbac"
 	"github.com/gomnium/gomnium/locale"
@@ -21,21 +23,36 @@ type Entry struct {
 // Plugin mounts its routes first. The optional finish callback runs after all
 // mounts, so controller bindings may freeze routing and validate references.
 type Page struct {
-	MenuSection    string        `json:"-"`
-	MenuSectionKey string        `json:"-"`
-	MenuTitleKey   string        `json:"-"`
-	MenuIcon       string        `json:"-"`
-	MenuPosition   int           `json:"-"`
-	GridResource   *GridResource `json:"gridResource,omitempty"`
-	CustomTitle    bool          `json:"customTitle,omitempty"`
-	Path           string        `json:"path,omitempty"`
-	Component      string        `json:"component,omitempty"`
-	Grant          string        `json:"grant,omitempty"`
-	Builtin        bool          `json:"builtin,omitempty"`
-	ID             string        `json:"id"`
-	Title          string        `json:"title"`
-	Permission     string        `json:"permission"`
-	Grid           string        `json:"grid,omitempty"`
+	// InitialPermission seeds the frontend route grant on first registration only.
+	InitialPermission string        `json:"-"`
+	MenuSection       string        `json:"-"`
+	MenuSectionKey    string        `json:"-"`
+	MenuTitleKey      string        `json:"-"`
+	MenuIcon          string        `json:"-"`
+	MenuPosition      int           `json:"-"`
+	GridResource      *GridResource `json:"gridResource,omitempty"`
+	CustomTitle       bool          `json:"customTitle,omitempty"`
+	Path              string        `json:"path,omitempty"`
+	Component         string        `json:"component,omitempty"`
+	Grant             string        `json:"grant,omitempty"`
+	Builtin           bool          `json:"builtin,omitempty"`
+	ID                string        `json:"id"`
+	Title             string        `json:"title"`
+	Permission        string        `json:"permission"`
+	Grid              string        `json:"grid,omitempty"`
+}
+
+// PageGrant identifies a frontend route independently of its component and actions.
+func PageGrant(app, id string) string {
+	h := sha256.Sum256([]byte(app + "/" + id))
+	return "page:r" + hex.EncodeToString(h[:24])
+}
+
+func (p Page) accessKey(app string) string {
+	if p.Permission != "" {
+		return p.Permission
+	}
+	return PageGrant(app, p.ID)
 }
 
 type Plugin struct {
@@ -58,6 +75,7 @@ type Registry struct {
 	enabled    []Plugin
 	components []Page
 	gridPages  []Page
+	gridViews  map[string]gridViews
 }
 
 // SetFrontendComponents registers bundled views before mounting the application.
@@ -96,7 +114,7 @@ func New(enabled []string, installed ...Plugin) (*Registry, error) {
 		p.Pages = slices.Clone(p.Pages)
 		seenPages := map[string]bool{}
 		for _, page := range p.Pages {
-			if page.ID == "" || page.Title == "" || seenPages[page.ID] || rbac.ValidatePermission(page.Permission) != nil {
+			if page.ID == "" || page.Title == "" || seenPages[page.ID] || (page.Permission != "" && rbac.ValidatePermission(page.Permission) != nil) || (page.InitialPermission != "" && rbac.ValidatePermission(page.InitialPermission) != nil) {
 				return nil, fmt.Errorf("invalid page %q in %s", page.ID, p.ID)
 			}
 			seenPages[page.ID] = true
@@ -153,7 +171,7 @@ func (r *Registry) MountWithRouter(rt *router.Router) error {
 		}
 	}
 	if rt != nil {
-		r.gridPages = standardGridPages(rt.Routes())
+		r.gridPages = standardGridPages(rt.Routes(), r.gridViews)
 	}
 	return nil
 }
@@ -177,7 +195,7 @@ func (r *Registry) Permissions() []string {
 			keys = append(keys, key)
 		}
 		for _, page := range p.Pages {
-			keys = append(keys, page.Permission)
+			keys = append(keys, page.accessKey(p.ID))
 		}
 		keys = append(keys, p.AnyPermission...)
 		keys = append(keys, p.ActionPermissions...)
@@ -190,7 +208,7 @@ func (r *Registry) Permissions() []string {
 func (r *Registry) Visible(granted []string) []Entry {
 	entries := []Entry{}
 	for _, p := range r.enabled {
-		if slices.ContainsFunc(p.Pages, func(page Page) bool { return slices.Contains(granted, page.Permission) }) || len(p.AnyPermission) == 0 || slices.ContainsFunc(p.AnyPermission, func(k string) bool { return slices.Contains(granted, k) }) {
+		if slices.ContainsFunc(p.Pages, func(page Page) bool { return slices.Contains(granted, page.accessKey(p.ID)) }) || len(p.AnyPermission) == 0 || slices.ContainsFunc(p.AnyPermission, func(k string) bool { return slices.Contains(granted, k) }) {
 			entries = append(entries, p.Entry)
 		}
 	}
@@ -222,13 +240,26 @@ func (r *Registry) Pages() map[string][]Page {
 			out[p.ID] = slices.Clone(p.Pages)
 		}
 	}
+	resources := make(map[string]*GridResource, len(r.gridPages))
+	for _, p := range r.gridPages {
+		resources[p.Grid] = p.GridResource
+	}
+	for _, pages := range out {
+		for i := range pages {
+			g := pages[i].GridResource
+			if g == nil {
+				g = resources[pages[i].Grid]
+			}
+			pages[i].GridResource = g.clone()
+		}
+	}
 	return out
 }
 func (r *Registry) VisiblePages(granted []string) map[string][]Page {
 	out := r.Pages()
 	delete(out, StandalonePages)
 	for id, pages := range out {
-		out[id] = slices.DeleteFunc(pages, func(page Page) bool { return !slices.Contains(granted, page.Permission) })
+		out[id] = slices.DeleteFunc(pages, func(page Page) bool { return !slices.Contains(granted, page.accessKey(id)) })
 	}
 	return out
 }

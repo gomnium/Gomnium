@@ -39,6 +39,7 @@ type Route struct {
 	Access            AccessPolicy
 	Group             string
 	Version           string
+	InitialPermission string   `json:"-"` // Optional grant source when the endpoint catalog is first initialized.
 	Permissions       []string // All declared RBAC prerequisites for this endpoint.
 	Tags              []string
 }

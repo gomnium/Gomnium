@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/gomnium/gomnium/application"
 	"github.com/gomnium/gomnium/auth/rbac"
 	"github.com/google/uuid"
 	"slices"
@@ -17,6 +18,7 @@ type DrawerSettings struct {
 }
 
 type DrawerChange struct {
+	Delete bool            `json:"delete,omitempty"`
 	Before *DrawerSettings `json:"before"`
 	After  DrawerSettings  `json:"after"`
 }
@@ -58,8 +60,11 @@ func saveSettings(ctx context.Context, tx *sql.Tx, owner string, change DrawerCh
 	return err
 }
 
-// SaveDrawer compares the editor snapshot under the same lock used by single-entry moves.
-func (s Store) SaveDrawer(ctx context.Context, owner string, base, next []Entry, settings ...DrawerChange) error {
+// SaveDrawerSettings updates only rail metadata, independently of navigation points.
+func (s Store) SaveDrawerSettings(ctx context.Context, owner string, change DrawerChange) error {
+	if change.Delete {
+		return rbac.ErrInvalid
+	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -68,9 +73,63 @@ func (s Store) SaveDrawer(ctx context.Context, owner string, base, next []Entry,
 	if _, err = tx.ExecContext(ctx, "LOCK TABLE public.gomnium_app_navigation IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 		return err
 	}
-	if len(settings) > 0 {
+	if err = saveSettings(ctx, tx, owner, change); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SaveDrawer compares the editor snapshot under the same lock used by single-entry moves.
+func (s Store) SaveDrawer(ctx context.Context, owner string, base, next []Entry, settings ...DrawerChange) error {
+	return s.replaceDrawer(ctx, owner, base, next, nil, nil, settings...)
+}
+
+// ResetPluginDrawer restores registered navigation entries and clears rail overrides atomically.
+func (s Store) ResetPluginDrawer(ctx context.Context, owner string, base []Entry, before *DrawerSettings, pages []application.Page) error {
+	if len(pages) == 0 {
+		return rbac.ErrInvalid
+	}
+	return s.replaceDrawer(ctx, owner, base, nil, pages, before)
+}
+
+func (s Store) replaceDrawer(ctx context.Context, owner string, base, next []Entry, defaults []application.Page, before *DrawerSettings, settings ...DrawerChange) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "LOCK TABLE public.gomnium_app_navigation IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		return err
+	}
+	customID, custom := strings.CutPrefix(owner, "_drawer-")
+	if len(settings) > 0 && settings[0].Delete {
+		change := settings[0]
+		if _, parseErr := uuid.Parse(customID); !custom || parseErr != nil || change.Before == nil || len(next) != 0 {
+			return rbac.ErrInvalid
+		}
+		before := change.Before
+		result, err := tx.ExecContext(ctx, "DELETE FROM public.gomnium_navigation_drawers WHERE owner=$1 AND title=$2 AND icon=$3 AND position=$4", owner, before.Title, before.Icon, before.Position)
+		if err != nil {
+			return err
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return rbac.ErrConflict
+		}
+	} else if len(settings) > 0 {
 		if err = saveSettings(ctx, tx, owner, settings[0]); err != nil {
 			return err
+		}
+	} else if custom {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM public.gomnium_navigation_drawers WHERE owner=$1)", owner).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return rbac.ErrConflict
 		}
 	}
 	current, err := listEntries(ctx, tx)
@@ -102,6 +161,25 @@ func (s Store) SaveDrawer(ctx context.Context, owner string, base, next []Entry,
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM public.gomnium_app_navigation WHERE owner=$1", owner); err != nil {
 		return err
+	}
+	if defaults != nil {
+		var current DrawerSettings
+		err := tx.QueryRowContext(ctx, "SELECT title,icon,position FROM public.gomnium_navigation_drawers WHERE owner=$1", owner).Scan(&current.Title, &current.Icon, &current.Position)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if (err == nil && (before == nil || *before != current)) || (err != nil && before != nil) {
+			return rbac.ErrConflict
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM public.gomnium_navigation_drawers WHERE owner=$1", owner); err != nil {
+			return err
+		}
+		for index, page := range defaults {
+			if err := insertPageNavigation(ctx, tx, owner, index, page); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
 	}
 	for _, e := range next {
 		prev := old[e.ID]

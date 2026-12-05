@@ -7,7 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/gomnium/gomnium/router"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +19,7 @@ import (
 	"github.com/gomnium/gomnium/database"
 	"github.com/gomnium/gomnium/database/postgres"
 	query "github.com/gomnium/gomnium/orm"
+	"github.com/gomnium/gomnium/router"
 	"github.com/google/uuid"
 )
 
@@ -431,9 +432,10 @@ func (s *Store) deleteRole(ctx context.Context, p auth.Principal, id uuid.UUID, 
 }
 
 // RegisterDefinitions installs trusted plugin metadata at startup after bootstrap.
+// Optional references add missing keys without replacing an existing description.
 // This never grants a permission to a role.
-func (s *Store) RegisterDefinitions(ctx context.Context, definitions map[string]string) error {
-	if len(definitions) == 0 {
+func (s *Store) RegisterDefinitions(ctx context.Context, definitions map[string]string, references ...string) error {
+	if len(definitions) == 0 && len(references) == 0 {
 		return nil
 	}
 	return s.transaction(ctx, func(tx *models.Tx) error {
@@ -453,7 +455,17 @@ func (s *Store) RegisterDefinitions(ctx context.Context, definitions map[string]
 		for _, row := range rows {
 			known[row.Key] = row
 		}
-		for key, description := range definitions {
+		incoming := make(map[string]string, len(definitions))
+		maps.Copy(incoming, definitions)
+		for _, key := range references {
+			if _, ok := known[key]; ok {
+				continue
+			}
+			if _, ok := incoming[key]; !ok {
+				incoming[key] = "Application permission " + key
+			}
+		}
+		for key, description := range incoming {
 			if rbac.ValidatePermission(key) != nil || description == "" || rbac.ValidateDescription(description) != nil {
 				return rbac.ErrInvalid
 			}
@@ -527,10 +539,13 @@ func (s *Store) RegisterEndpoints(ctx context.Context, routes []router.Route, si
 			if !initial {
 				continue
 			}
-			if len(route.Permissions) > 0 {
-				// Copy the most specific existing prerequisite. All service and route checks still run.
+			initialPermission := route.InitialPermission
+			if initialPermission == "" && len(route.Permissions) > 0 {
+				initialPermission = route.Permissions[len(route.Permissions)-1]
+			}
+			if initialPermission != "" {
 				_, err = c.ExecContext(ctx, `INSERT INTO public.gomnium_rbac_role_permissions(id,role_id,permission_id)
- SELECT gen_random_uuid(),g.role_id,$1 FROM public.gomnium_rbac_role_permissions g JOIN public.gomnium_rbac_permissions p ON p.id=g.permission_id WHERE p.key=$2`, def.ID, route.Permissions[len(route.Permissions)-1])
+ SELECT gen_random_uuid(),g.role_id,$1 FROM public.gomnium_rbac_role_permissions g JOIN public.gomnium_rbac_permissions p ON p.id=g.permission_id WHERE p.key=$2`, def.ID, initialPermission)
 			} else if slices.Contains(signedInEndpoints, name) {
 				_, err = c.ExecContext(ctx, `INSERT INTO public.gomnium_rbac_role_permissions(id,role_id,permission_id)
  SELECT gen_random_uuid(),id,$1 FROM public.gomnium_rbac_roles WHERE parent_id IS NULL`, def.ID)

@@ -111,8 +111,19 @@ type Relationship struct {
 	Multiple  bool   `json:"multiple"`
 	// AllowedFields describes only explicitly authorized nested IDs. V1 does not
 	// expand edges in table rows. Options are separately bounded target Grid queries.
-	AllowedFields []string `json:"allowedFields,omitempty"`
-	OptionsRoute  string   `json:"optionsRoute,omitempty"`
+	AllowedFields []string              `json:"allowedFields,omitempty"`
+	OptionsRoute  string                `json:"optionsRoute,omitempty"`
+	Assignment    *AssignmentDescriptor `json:"assignment,omitempty"`
+}
+
+// AssignmentDescriptor describes how to build a permitted relation input.
+// An options route alone never makes the relation writable.
+type AssignmentDescriptor struct {
+	Input      string `json:"input"`
+	ValueField string `json:"valueField"`
+	LabelField string `json:"labelField"`
+	Create     bool   `json:"create"`
+	Update     bool   `json:"update"`
 }
 
 // Field is source-owned capability metadata. Grid overrides may narrow but never
@@ -308,6 +319,10 @@ func Position(v int) *int { return &v }
 // Config is cloned by New. All behavior is immutable afterwards. Policy and
 // callbacks remain trusted application dependencies and must be race-safe.
 type Config struct {
+	// WriteFields opts into PrepareWrite. Supply grid field IDs, including
+	// relations by their field ID. Assignment.Input names their DTO property.
+	// A nil list preserves existing schemas but does not enable PrepareWrite.
+	WriteFields    []string
 	RequiredInputs []string // Fields whose write handler enforces role requirements.
 	StripedRows    bool
 	// PersistentQuickFilter restores column filters when returning to this view.
@@ -389,7 +404,7 @@ type Action struct {
 // target Grid. Target value/label fields require independent Read permission;
 // table visibility is not required. Search requires an explicit filter capability; no templates or arbitrary nested paths are evaluated.
 type RelationOptions struct {
-	// Assignment describes the owning form's relation picker for field reviews.
+	// Assignment describes the owning form's input for this relation.
 	// An options lookup alone does not make an association writable.
 	Assignment             *RelationAssignment
 	Field                  string
